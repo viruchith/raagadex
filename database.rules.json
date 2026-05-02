@@ -1,0 +1,95 @@
+{
+	"rules": {
+		"users": {
+			"$uid": {
+				".read": "auth != null && auth.uid === $uid",
+				".write": "auth != null && auth.uid === $uid",
+				"profile": {
+					".validate": "newData.hasChildren(['displayName','role','updatedAt']) && newData.child('displayName').isString() && newData.child('role').val().matches(/^(musician|student)$/) && newData.child('updatedAt').isNumber()"
+				}
+			}
+		},
+		"songs": {
+			".indexOn": ["ownerId", "genre", "title"],
+			"$songId": {
+				".read": "(auth != null && (!data.exists() || data.child('ownerId').val() === auth.uid || root.child('songAccessGrants').child($songId).child(auth.uid).val() === true)) || (auth == null && data.exists() && root.child('songAccessGrants').child($songId).child('__public__').val() === true)",
+				".write": "!data.exists() ? (auth != null && newData.child('ownerId').val() === auth.uid) : (auth != null && data.child('ownerId').val() === auth.uid && newData.child('ownerId').val() === auth.uid)",
+				".validate": "newData.hasChildren(['ownerId','genre','title','createdAt','updatedAt','media','accompaniment']) && newData.child('ownerId').isString() && newData.child('genre').val().matches(/^(carnatic|film)$/) && newData.child('title').isString() && newData.child('title').val().length > 0 && newData.child('title').val().length < 600 && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber() && newData.child('media').hasChildren(['audio','notation','textNotation','references'])",
+				"media": {
+					"audio": {
+						"$mid": {
+							".validate": "newData.hasChildren(['storagePath','fileName','mimeType','uploadedAt']) && newData.child('storagePath').isString() && newData.child('fileName').isString() && newData.child('mimeType').isString() && newData.child('uploadedAt').isNumber()"
+						}
+					},
+					"notation": {
+						"$mid": {
+							".validate": "newData.hasChildren(['storagePath','fileName','mimeType','uploadedAt']) && newData.child('storagePath').isString() && newData.child('fileName').isString() && newData.child('mimeType').isString() && newData.child('uploadedAt').isNumber()"
+						}
+					},
+					"textNotation": {
+						"$tid": {
+							".validate": "newData.hasChildren(['content','updatedAt']) && newData.child('content').isString() && newData.child('content').val().length < 21000 && newData.child('updatedAt').isNumber()"
+						}
+					},
+					"references": {
+						"$rid": {
+							".validate": "newData.hasChildren(['url','createdAt']) && newData.child('url').isString() && newData.child('url').val().length < 2100 && newData.child('createdAt').isNumber()"
+						}
+					}
+				},
+				"accompaniment": {
+					"$aid": {
+						".validate": "newData.hasChildren(['role','artistName']) && newData.child('role').isString() && newData.child('role').val().length < 520 && newData.child('artistName').isString() && newData.child('artistName').val().length < 220"
+					}
+				}
+			}
+		},
+		"songLists": {
+			".indexOn": ["ownerId", "visibility"],
+			"$listId": {
+				".read": "(auth != null && (!data.exists() || data.child('ownerId').val() === auth.uid || data.child('visibility').val() === 'public' || (data.child('visibility').val() === 'shared' && data.child('sharedWith').child(auth.uid).val() === true))) || (auth == null && data.exists() && data.child('visibility').val() === 'public')",
+				".write": "!data.exists() ? (auth != null && newData.child('ownerId').val() === auth.uid) : (auth != null && data.child('ownerId').val() === auth.uid && newData.child('ownerId').val() === auth.uid)",
+				".validate": "newData.hasChildren(['ownerId','title','visibility','sharedWith','createdAt','updatedAt','items']) && newData.child('ownerId').isString() && newData.child('title').isString() && newData.child('title').val().length > 0 && newData.child('title').val().length < 400 && newData.child('visibility').val().matches(/^(private|shared|public)$/) && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
+				"items": {
+					"$itemId": {
+						".validate": "newData.hasChildren(['songId','order']) && newData.child('songId').isString() && newData.child('order').isNumber() && root.child('songs').child(newData.child('songId').val()).child('ownerId').val() === root.child('songLists').child($listId).child('ownerId').val()"
+					}
+				}
+			}
+		},
+		"songAccessGrants": {
+			"$songId": {
+				"$principal": {
+					".read": "(auth == null && $principal === '__public__' && data.val() === true) || (auth != null && ($principal === '__public__' || auth.uid === $principal || auth.uid === root.child('songs').child($songId).child('ownerId').val()))",
+					".write": "auth != null && root.child('songs').child($songId).child('ownerId').val() === auth.uid",
+					".validate": "!newData.exists() || (newData.isBoolean() && newData.val() === true)"
+				}
+			}
+		},
+		"userListIndex": {
+			"$uid": {
+				".read": "auth != null && auth.uid === $uid",
+				"$listId": {
+					".write": "auth != null && auth.uid === $uid && root.child('songLists').child($listId).child('ownerId').val() === auth.uid",
+					".validate": "!newData.exists() || (newData.hasChildren(['title','visibility','updatedAt']) && newData.child('title').isString() && newData.child('visibility').isString() && newData.child('updatedAt').isNumber())"
+				}
+			}
+		},
+		"sharedListIndex": {
+			"$studentUid": {
+				".read": "auth != null && auth.uid === $studentUid",
+				"$listId": {
+					".write": "auth != null && root.child('songLists').child($listId).child('ownerId').val() === auth.uid && (!newData.exists() || root.child('songLists').child($listId).child('sharedWith').child($studentUid).val() === true)",
+					".validate": "!newData.exists() || (newData.hasChildren(['ownerId','title','updatedAt']) && newData.child('ownerId').isString())"
+				}
+			}
+		},
+		"publicListIndex": {
+			"$listId": {
+				".read": "true",
+				".write": "auth != null && root.child('songLists').child($listId).child('ownerId').val() === auth.uid",
+				".validate": "!newData.exists() || (newData.hasChildren(['ownerId','title','updatedAt']) && newData.child('ownerId').isString())"
+			}
+		}
+	}
+}

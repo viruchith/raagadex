@@ -1,0 +1,87 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/forms';
+
+@import '@fontsource/open-sans/400.css';
+@import '@fontsource/open-sans/500.css';
+@import '@fontsource/open-sans/600.css';
+@import '@fontsource/open-sans/700.css';
+
+@theme {
+	--color-background: #111221;
+	--color-on-background: #e2e0f7;
+	--color-surface: #111221;
+	--color-surface-container: #1d1e2e;
+	--color-surface-container-high: #282939;
+	--color-surface-container-highest: #333344;
+	--color-surface-variant: #333344;
+	--color-on-surface: #e2e0f7;
+	--color-on-surface-variant: #d0c5b6;
+	--color-primary: #ffe6ba;
+	--color-on-primary: #3f2e06;
+	--color-primary-container: #e6c994;
+	--color-secondary: #c0c1ff;
+	--color-on-secondary: #1100a9;
+	--color-secondary-container: #261ce0;
+	--color-on-secondary-container: #b0b1ff;
+	--color-outline: #998f82;
+	--color-outline-variant: #4d463b;
+	--color-error: #ffb4ab;
+	--color-on-error: #690005;
+	--radius-sm: 0.5rem;
+	--radius-md: 1.5rem;
+	--radius-lg: 2rem;
+	--radius-xl: 3rem;
+}
+
+@layer base {
+	html {
+		@apply antialiased;
+	}
+	body {
+		@apply bg-background text-on-background min-h-screen text-base leading-relaxed;
+		font-family: 'Open Sans', ui-sans-serif, system-ui, sans-serif;
+		background-color: #111221;
+		background-image:
+			radial-gradient(circle at 10% 10%, rgba(38, 28, 224, 0.22) 0px, transparent 55%),
+			radial-gradient(circle at 92% 88%, rgba(235, 232, 226, 0.12) 0px, transparent 55%);
+		background-attachment: fixed;
+	}
+	h1,
+	h2,
+	h3,
+	.font-display {
+		font-family: 'Open Sans', ui-sans-serif, system-ui, sans-serif;
+	}
+}
+
+@layer components {
+	.glass-panel {
+		background: rgba(40, 41, 57, 0.42);
+		backdrop-filter: blur(40px);
+		-webkit-backdrop-filter: blur(40px);
+		border: 1px solid rgba(226, 224, 247, 0.1);
+		box-shadow: 0 24px 80px rgba(5, 5, 16, 0.45);
+	}
+	.glass-lens {
+		background: rgba(51, 51, 68, 0.48);
+		backdrop-filter: blur(60px);
+		-webkit-backdrop-filter: blur(60px);
+		border: 1px solid rgba(226, 224, 247, 0.14);
+		box-shadow:
+			inset 0 1px 0 rgba(255, 255, 255, 0.08),
+			inset 0 -1px 0 rgba(77, 77, 255, 0.25),
+			0 32px 100px rgba(5, 5, 16, 0.5);
+	}
+	.glass-input {
+		@apply w-full rounded-full border border-white/10 bg-black/25 px-5 py-3 text-on-surface outline-none transition;
+		backdrop-filter: blur(12px);
+	}
+	.glass-input:focus {
+		box-shadow:
+			0 0 0 1px rgba(255, 230, 186, 0.45),
+			0 0 18px rgba(255, 230, 186, 0.12);
+	}
+	.label-caps {
+		@apply text-xs font-semibold uppercase tracking-[0.12em] text-primary/80;
+	}
+}

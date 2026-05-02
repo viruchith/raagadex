@@ -1,0 +1,175 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function songData(songId) {
+      return get(/databases/$(database)/documents/songs/$(songId)).data;
+    }
+
+    function songExists(songId) {
+      return exists(/databases/$(database)/documents/songs/$(songId));
+    }
+
+    function songOwnerId(songId) {
+      return songData(songId).ownerId;
+    }
+
+    function listData(listId) {
+      return get(/databases/$(database)/documents/songLists/$(listId)).data;
+    }
+
+    function listExists(listId) {
+      return exists(/databases/$(database)/documents/songLists/$(listId));
+    }
+
+    function hasPrincipalGrant(songId, principalId) {
+      return exists(/databases/$(database)/documents/songAccessGrants/$(songId)/principals/$(principalId))
+        && get(/databases/$(database)/documents/songAccessGrants/$(songId)/principals/$(principalId)).data.granted == true;
+    }
+
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasAll(['displayName', 'role', 'updatedAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.role is string
+        && request.resource.data.role in ['musician', 'student']
+        && request.resource.data.updatedAt is int;
+    }
+
+    match /songs/{songId} {
+      allow read: if songExists(songId) && (
+          (request.auth != null && (
+            songOwnerId(songId) == request.auth.uid
+            || hasPrincipalGrant(songId, request.auth.uid)
+          ))
+          || (request.auth == null && hasPrincipalGrant(songId, '__public__'))
+        );
+
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasAll([
+          'ownerId', 'genre', 'title', 'createdAt', 'updatedAt', 'media', 'accompaniment'
+        ])
+        && request.resource.data.genre is string
+        && request.resource.data.genre in ['carnatic', 'film']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() < 600
+        && request.resource.data.media is map
+        && request.resource.data.accompaniment is map;
+
+      allow update: if request.auth != null
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasAll([
+          'ownerId', 'genre', 'title', 'createdAt', 'updatedAt', 'media', 'accompaniment'
+        ]);
+
+      allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /songLists/{listId} {
+      allow read: if listExists(listId) && (
+          (request.auth != null && (
+            listData(listId).ownerId == request.auth.uid
+            || listData(listId).visibility == 'public'
+            || (
+              listData(listId).visibility == 'shared'
+              && request.auth.uid in listData(listId).sharedWith
+              && listData(listId).sharedWith[request.auth.uid] == true
+            )
+          ))
+          || (request.auth == null && listData(listId).visibility == 'public')
+        );
+
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasAll([
+          'ownerId', 'title', 'visibility', 'sharedWith', 'createdAt', 'updatedAt', 'items'
+        ])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() < 400
+        && request.resource.data.visibility is string
+        && request.resource.data.visibility in ['private', 'shared', 'public']
+        && request.resource.data.sharedWith is map
+        && request.resource.data.items is map;
+
+      allow update: if request.auth != null
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasAll([
+          'ownerId', 'title', 'visibility', 'sharedWith', 'createdAt', 'updatedAt', 'items'
+        ]);
+
+      allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /songAccessGrants/{songId}/principals/{principalId} {
+      allow read: if (request.auth == null && principalId == '__public__' && resource.data.granted == true)
+        || (
+          request.auth != null && (
+            principalId == '__public__'
+            || request.auth.uid == principalId
+            || request.auth.uid == songOwnerId(songId)
+          )
+        );
+
+      allow create, update: if request.auth != null
+        && songExists(songId)
+        && request.auth.uid == songOwnerId(songId)
+        && request.resource.data.keys().hasAll(['granted'])
+        && request.resource.data.granted == true;
+
+      allow delete: if request.auth != null
+        && songExists(songId)
+        && request.auth.uid == songOwnerId(songId);
+    }
+
+    match /userListIndex/{ownerId}/lists/{listId} {
+      allow read: if request.auth != null && request.auth.uid == ownerId;
+      allow create, update: if request.auth != null
+        && request.auth.uid == ownerId
+        && listExists(listId)
+        && listData(listId).ownerId == ownerId
+        && request.resource.data.title is string
+        && request.resource.data.visibility is string
+        && request.resource.data.updatedAt is int;
+      allow delete: if request.auth != null
+        && request.auth.uid == ownerId
+        && (!listExists(listId) || listData(listId).ownerId == ownerId);
+    }
+
+    match /sharedListIndex/{studentUid}/lists/{listId} {
+      allow read: if request.auth != null && request.auth.uid == studentUid;
+      allow create, update: if request.auth != null
+        && listExists(listId)
+        && listData(listId).ownerId == request.auth.uid
+        && listData(listId).visibility == 'shared'
+        && studentUid in listData(listId).sharedWith
+        && listData(listId).sharedWith[studentUid] == true
+        && request.resource.data.ownerId is string
+        && request.resource.data.title is string
+        && request.resource.data.updatedAt is int;
+      allow delete: if request.auth != null
+        && listExists(listId)
+        && listData(listId).ownerId == request.auth.uid;
+    }
+
+    match /publicListIndex/{listId} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && listExists(listId)
+        && listData(listId).ownerId == request.auth.uid
+        && listData(listId).visibility == 'public'
+        && request.resource.data.ownerId is string
+        && request.resource.data.title is string
+        && request.resource.data.updatedAt is int;
+      allow delete: if request.auth != null
+        && listExists(listId)
+        && listData(listId).ownerId == request.auth.uid;
+    }
+  }
+}
