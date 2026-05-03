@@ -8,12 +8,16 @@
 	import GraduationCap from 'lucide-svelte/icons/graduation-cap';
 	import Database from 'lucide-svelte/icons/database';
 	import LogOut from 'lucide-svelte/icons/log-out';
+	import Menu from 'lucide-svelte/icons/menu';
+	import X from 'lucide-svelte/icons/x';
 	import { signOutUser } from '$lib/auth/initFirebaseAuth';
 
 	let { children } = $props<{ children: import('svelte').Snippet }>();
 
+	let mobileNavOpen = $state(false);
+
 	const nav = [
-		{ href: '/', label: 'Dashboard', icon: LayoutDashboard },
+		{ href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
 		{ href: '/library', label: 'Song Library', icon: Library },
 		{ href: '/lists', label: 'Song Lists', icon: ListMusic },
 		{ href: '/lookups', label: 'Lookups', icon: Database },
@@ -22,75 +26,148 @@
 	];
 
 	function isActive(href: string, path: string) {
-		if (href === '/') return path === '/';
 		return path === href || path.startsWith(href + '/');
 	}
+
+	function closeMobileNav() {
+		mobileNavOpen = false;
+	}
+
+	$effect(() => {
+		void $page.url.pathname;
+		mobileNavOpen = false;
+	});
 </script>
+
+{#snippet sidebarInner(closeMobile?: () => void)}
+	<div class="p-6">
+		<div class="flex items-start justify-between gap-3">
+			<div>
+				<p class="font-display text-2xl italic text-primary">RaagaDex</p>
+				<p class="mt-1 text-sm text-on-surface-variant">Carnatic & film archive</p>
+			</div>
+			{#if closeMobile}
+				<button
+					type="button"
+					class="-mr-2 rounded-lg p-2 text-on-surface-variant transition hover:bg-white/10"
+					onclick={closeMobile}
+					aria-label="Close menu"
+				>
+					<X class="h-6 w-6" aria-hidden="true" />
+				</button>
+			{/if}
+		</div>
+		<div class="mt-6 grid gap-2">
+			<button
+				type="button"
+				class="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-on-primary shadow-lg transition hover:bg-primary/90"
+				onclick={() => {
+					void goto('/carnatic-songs/new');
+					closeMobile?.();
+				}}
+			>
+				Add carnatic song
+			</button>
+			<button
+				type="button"
+				class="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-primary transition hover:bg-white/5"
+				onclick={() => {
+					void goto('/film-songs/new');
+					closeMobile?.();
+				}}
+			>
+				Add film song
+			</button>
+		</div>
+	</div>
+	<nav class="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-8" aria-label="Primary">
+		{#each nav as item}
+			{@const Icon = item.icon}
+			<a
+				href={item.href}
+				onclick={() => closeMobile?.()}
+				class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition {isActive(
+					item.href,
+					$page.url.pathname
+				)
+					? 'border-l-2 border-primary bg-white/5 text-primary'
+					: 'text-on-surface-variant hover:bg-white/5 hover:text-on-surface'}"
+			>
+				<Icon class="h-5 w-5 shrink-0 opacity-90" aria-hidden="true" />
+				{item.label}
+			</a>
+		{/each}
+	</nav>
+	<div class="border-t border-white/10 p-4">
+		<button
+			type="button"
+			class="flex w-full items-center justify-center gap-2 rounded-full border border-white/15 py-3 text-sm text-on-surface-variant transition hover:bg-white/5 hover:text-on-surface"
+			onclick={() => {
+				closeMobile?.();
+				void signOutUser();
+			}}
+		>
+			<LogOut class="h-4 w-4" aria-hidden="true" />
+			Sign out
+		</button>
+	</div>
+{/snippet}
 
 <div class="flex min-h-0 flex-1">
 	<aside
-		class="glass-panel fixed left-0 top-0 z-40 hidden h-full w-72 flex-col border-r border-white/5 lg:flex"
+		class="glass-panel fixed left-0 top-0 z-40 hidden h-full w-[min(100%,18rem)] flex-col border-r border-white/5 sm:w-72 lg:flex"
 		aria-label="Main navigation"
 	>
-		<div class="p-6">
-			<p class="font-display text-2xl italic text-primary">RaagaDex</p>
-			<p class="mt-1 text-sm text-on-surface-variant">Carnatic & film archive</p>
-			<div class="mt-6 grid gap-2">
-				<button
-					type="button"
-					class="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-on-primary shadow-lg transition hover:bg-primary/90"
-					onclick={() => goto('/carnatic-songs/new')}
-				>
-					Add carnatic song
-				</button>
-				<button
-					type="button"
-					class="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-primary transition hover:bg-white/5"
-					onclick={() => goto('/film-songs/new')}
-				>
-					Add film song
-				</button>
-			</div>
-		</div>
-		<nav class="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-8" aria-label="Primary">
-			{#each nav as item}
-				{@const Icon = item.icon}
-				<a
-					href={item.href}
-					class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition {isActive(
-						item.href,
-						$page.url.pathname
-					)
-						? 'border-l-2 border-primary bg-white/5 text-primary'
-						: 'text-on-surface-variant hover:bg-white/5 hover:text-on-surface'}"
-				>
-					<Icon class="h-5 w-5 shrink-0 opacity-90" aria-hidden="true" />
-					{item.label}
-				</a>
-			{/each}
-		</nav>
-		<div class="border-t border-white/10 p-4">
+		{@render sidebarInner()}
+	</aside>
+
+	{#if mobileNavOpen}
+		<div
+			class="fixed inset-0 z-50 lg:hidden"
+			role="presentation"
+		>
 			<button
 				type="button"
-				class="flex w-full items-center justify-center gap-2 rounded-full border border-white/15 py-3 text-sm text-on-surface-variant transition hover:bg-white/5 hover:text-on-surface"
-				onclick={() => signOutUser()}
+				class="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
+				aria-label="Close menu"
+				onclick={closeMobileNav}
+			></button>
+			<div
+				id="mobile-nav-drawer"
+				class="glass-panel absolute left-0 top-0 flex h-full w-[min(100vw-2rem,18rem)] max-w-[min(100vw-2rem,18rem)] flex-col border-r border-white/5 shadow-2xl sm:w-72"
+				role="dialog"
+				aria-modal="true"
+				aria-label="Main navigation"
 			>
-				<LogOut class="h-4 w-4" aria-hidden="true" />
-				Sign out
-			</button>
+				{@render sidebarInner(closeMobileNav)}
+			</div>
 		</div>
-	</aside>
+	{/if}
 
 	<div class="flex min-h-0 flex-1 flex-col lg:pl-72">
 		<header
-			class="sticky top-0 z-30 flex items-center justify-between border-b border-white/5 bg-background/70 px-4 py-3 backdrop-blur-xl lg:hidden"
+			class="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/5 bg-background/70 px-4 py-3 backdrop-blur-xl lg:hidden"
 		>
-			<span class="font-display text-lg italic text-primary">RaagaDex</span>
+			<div class="flex min-w-0 flex-1 items-center gap-2">
+				<button
+					type="button"
+					class="shrink-0 rounded-lg p-2 text-on-surface transition hover:bg-white/10"
+					aria-expanded={mobileNavOpen}
+					aria-controls="mobile-nav-drawer"
+					aria-label="Open menu"
+					onclick={() => (mobileNavOpen = true)}
+				>
+					<Menu class="h-6 w-6" aria-hidden="true" />
+				</button>
+				<span class="truncate font-display text-lg italic text-primary">RaagaDex</span>
+			</div>
 			<button
 				type="button"
-				class="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-on-primary"
-				onclick={() => goto('/carnatic-songs/new')}>Add</button
+				class="shrink-0 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-on-primary"
+				onclick={() => goto('/carnatic-songs/new')}
 			>
+				Add
+			</button>
 		</header>
 		<main class="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6 lg:px-12">
 			{@render children()}

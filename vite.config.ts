@@ -12,11 +12,6 @@ export default defineConfig({
 		__APP_VERSION__: JSON.stringify(pkg.version)
 	},
 	plugins: [tailwindcss(), sveltekit()],
-	server: {
-		headers: {
-			'Cross-Origin-Opener-Policy': 'same-origin-allow-popups'
-		}
-	},
 	build: {
 		target: 'es2015',
 		cssCodeSplit: true,

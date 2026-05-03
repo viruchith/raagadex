@@ -116,8 +116,9 @@ npm run check:watch
 
 ### “Cross-Origin-Opener-Policy would block window.close” (Google sign-in)
 
-- This app uses **`signInWithRedirect`** for Google (no OAuth popup), which avoids that COOP limitation.
-- **Hosting** sets **`Cross-Origin-Opener-Policy: same-origin-allow-popups`** in **`firebase.json`**; **Vite dev** sets the same header so behavior matches production.
+- Google sign-in uses **`signInWithPopup`** first; Firebase closes the OAuth popup with **`window.close()`**.
+- **Do not** send **`Cross-Origin-Opener-Policy`** from this app (including `same-origin-allow-popups`) — browsers still block that close in common cases. **`firebase.json`** and **Vite** intentionally omit COOP so the popup can finish.
+- If the popup is blocked, the client falls back to **`signInWithRedirect`**.
 
 ### Lookup search errors / failed queries
 

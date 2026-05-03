@@ -5,6 +5,7 @@ import {
 	GoogleAuthProvider,
 	onAuthStateChanged,
 	signInWithEmailAndPassword,
+	signInWithPopup,
 	signInWithRedirect,
 	signOut,
 	updateProfile,
@@ -28,34 +29,51 @@ export function startAuthListener() {
 	const db = getFirebaseDb();
 	if (unsub) unsub();
 
-	// Finish Google OAuth redirect before attaching auth listener (avoids popup + COOP / window.close issues).
-	void getRedirectResult(auth)
-		.catch(() => {
-			/* no pending redirect */
-		})
-		.finally(() => {
-			unsub = onAuthStateChanged(auth, async (u: User | null) => {
-				firebaseUser.set(u);
+	// Complete redirect OAuth before subscribing — avoids a race where `onAuthStateChanged` runs
+	// before redirect state is applied (seen as “stuck on login” on static hosting).
+	void (async () => {
+		try {
+			await getRedirectResult(auth);
+		} catch (e) {
+			console.warn('[auth] getRedirectResult', e);
+		}
+
+		// Keep auth readiness synchronous with the Firebase user — do not await Firestore here.
+		// Otherwise `(app)` can see `authReady` before `firebaseUser` is committed, or stay “signed out”
+		// while `ensureUserProfile` runs / fails, which triggers `/login` redirects on Hosting.
+		unsub = onAuthStateChanged(auth, (u: User | null) => {
+			firebaseUser.set(u);
+			authReady.set(true);
+
+			void (async () => {
 				if (u) {
 					try {
-						const p = await ensureUserProfile(db, u);
-						userProfile.set(p);
+						userProfile.set(await ensureUserProfile(db, u));
 					} catch {
 						userProfile.set(null);
 					}
 				} else {
 					userProfile.set(null);
 				}
-				authReady.set(true);
-			});
+			})();
 		});
+	})();
 }
 
-/** Uses full-page redirect so hosting COOP headers cannot block OAuth popup teardown (`window.close`). */
+/** Popup sign-in (default); fall back to full-page redirect if the popup is blocked. Do not send Cross-Origin-Opener-Policy from this app — it breaks Firebase’s popup `window.close()`. */
 export async function signInWithGoogle() {
 	const auth = getFirebaseAuth();
 	const provider = new GoogleAuthProvider();
-	await signInWithRedirect(auth, provider);
+	try {
+		await signInWithPopup(auth, provider);
+	} catch (e: unknown) {
+		const code = e && typeof e === 'object' && 'code' in e ? String((e as { code: string }).code) : '';
+		if (code === 'auth/popup-blocked') {
+			await signInWithRedirect(auth, provider);
+			return;
+		}
+		throw e;
+	}
 }
 
 export async function registerWithEmail(email: string, password: string, displayName: string) {
