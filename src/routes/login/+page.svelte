@@ -69,6 +69,9 @@
 				>
 					Continue with Google
 				</button>
+				<p class="text-center text-[11px] leading-relaxed text-on-surface-variant">
+					Google sign-in opens in this tab (redirect). Add your dev URL under Firebase Authentication → Settings → Authorized domains if needed.
+				</p>
 				<div class="my-2 text-center text-xs uppercase tracking-widest text-outline">or email</div>
 				{#if mode === 'register'}
 					<input

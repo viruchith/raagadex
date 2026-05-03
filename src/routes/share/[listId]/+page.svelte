@@ -3,13 +3,14 @@
 	import { getFirebaseDb } from '$lib/firebase/client';
 	import { getFirebasePublicConfig } from '$lib/firebase/env';
 	import { doc, onSnapshot } from 'firebase/firestore';
-	import { getSong } from '$lib/services/songs';
-	import type { SongList, Song } from '$lib/models/schema';
+	import { COL } from '$lib/firestore/collections';
+	import { resolveListSongItem, songDisplayName, type ResolvedSong } from '$lib/services/songResolve';
+	import type { SongList } from '$lib/models/schema';
 
 	const listId = $derived($page.params.listId);
 
 	let list = $state<SongList | null>(null);
-	let songs = $state<Record<string, Song | undefined>>({});
+	let resolved = $state<Record<string, ResolvedSong | undefined>>({});
 	let err = $state<string | null>(null);
 
 	$effect(() => {
@@ -22,7 +23,7 @@
 		if (!id) return;
 		const db = getFirebaseDb();
 		const off = onSnapshot(
-			doc(db, 'songLists', id),
+			doc(db, COL.songLists, id),
 			async (snap) => {
 				err = null;
 				if (!snap.exists()) {
@@ -35,12 +36,13 @@
 					err = 'This list is not public.';
 					return;
 				}
-				const ids = [...new Set(Object.values(L.items ?? {}).map((i) => i.songId))];
-				const next: Record<string, Song | undefined> = {};
-				for (const sid of ids) {
-					next[sid] = (await getSong(db, sid)) ?? undefined;
+				const next: Record<string, ResolvedSong | undefined> = {};
+				const ordered = Object.entries(L.items ?? {})
+					.sort(([, a], [, b]) => (a.order ?? 0) - (b.order ?? 0));
+				for (const [key, it] of ordered) {
+					next[key] = (await resolveListSongItem(db, it)) ?? undefined;
 				}
-				songs = next;
+				resolved = next;
 			},
 			(e) => {
 				err = e.message;
@@ -69,10 +71,11 @@
 			<ul class="mt-10 space-y-4">
 				{#each ordered as it (it.k)}
 					<li class="glass-panel rounded-2xl px-5 py-4">
-						<p class="font-display text-xl text-on-surface">{songs[it.songId]?.title ?? 'Piece'}</p>
+						<p class="font-display text-xl text-on-surface">
+							{resolved[it.k] ? songDisplayName(resolved[it.k]!) : 'Piece'}
+						</p>
 						<p class="text-sm text-on-surface-variant">
-							{songs[it.songId]?.genre === 'film' ? 'Film' : 'Carnatic'}
-							{songs[it.songId]?.ragam ? ` · ${songs[it.songId]?.ragam}` : ''}
+							{resolved[it.k]?.kind === 'film' ? 'Film' : 'Carnatic'}
 						</p>
 					</li>
 				{/each}

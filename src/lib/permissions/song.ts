@@ -1,19 +1,12 @@
-import type { Song } from '$lib/models/schema';
+import type { CarnaticSong, FilmSong } from '$lib/models/schema';
 import type { SongList } from '$lib/models/schema';
 
-export function canEditSong(uid: string | undefined, song: Song | null): boolean {
+export function canEditCarnaticSong(uid: string | undefined, song: CarnaticSong | null): boolean {
 	return !!uid && !!song && song.ownerId === uid;
 }
 
-export function canReadSong(
-	uid: string | undefined,
-	song: Song | null,
-	opts?: { isPublicGrant?: boolean }
-): boolean {
-	if (!song) return false;
-	if (uid && song.ownerId === uid) return true;
-	if (opts?.isPublicGrant) return true;
-	return !!uid;
+export function canEditFilmSong(uid: string | undefined, song: FilmSong | null): boolean {
+	return !!uid && !!song && song.ownerId === uid;
 }
 
 export function canEditSongList(uid: string | undefined, list: SongList | null): boolean {

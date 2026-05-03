@@ -25,13 +25,20 @@ export function subscribeMySongLists(
 	cb: (lists: Record<string, SongList>) => void
 ): Unsubscribe {
 	const q = query(collection(db, 'songLists'), where('ownerId', '==', ownerId));
-	return onSnapshot(q, (snap) => {
-		const out: Record<string, SongList> = {};
-		for (const d of snap.docs) {
-			out[d.id] = d.data() as SongList;
+	return onSnapshot(
+		q,
+		(snap) => {
+			const out: Record<string, SongList> = {};
+			for (const d of snap.docs) {
+				out[d.id] = d.data() as SongList;
+			}
+			cb(out);
+		},
+		(err) => {
+			console.warn('[songLists]', err.code, err.message);
+			cb({});
 		}
-		cb(out);
-	});
+	);
 }
 
 export function subscribeSharedListIndex(
@@ -39,18 +46,32 @@ export function subscribeSharedListIndex(
 	uid: string,
 	cb: (ids: string[]) => void
 ): Unsubscribe {
-	return onSnapshot(collection(db, 'sharedListIndex', uid, 'lists'), (snap) => {
-		cb(snap.docs.map((d) => d.id));
-	});
+	return onSnapshot(
+		collection(db, 'sharedListIndex', uid, 'lists'),
+		(snap) => {
+			cb(snap.docs.map((d) => d.id));
+		},
+		(err) => {
+			console.warn('[sharedListIndex]', err.code, err.message);
+			cb([]);
+		}
+	);
 }
 
 export function subscribePublicListIndex(
 	db: Firestore,
 	cb: (ids: string[]) => void
 ): Unsubscribe {
-	return onSnapshot(collection(db, 'publicListIndex'), (snap) => {
-		cb(snap.docs.map((d) => d.id));
-	});
+	return onSnapshot(
+		collection(db, 'publicListIndex'),
+		(snap) => {
+			cb(snap.docs.map((d) => d.id));
+		},
+		(err) => {
+			console.warn('[publicListIndex]', err.code, err.message);
+			cb([]);
+		}
+	);
 }
 
 export async function getSongList(db: Firestore, listId: string): Promise<SongList | null> {
@@ -107,7 +128,11 @@ export async function updateListItemsOrder(
 	if (!L || L.ownerId !== ownerId) throw new Error('Forbidden');
 	const now = Date.now();
 	const next = { ...L, items, updatedAt: now };
-	await setDoc(doc(db, 'songLists', listId), { items, updatedAt: now }, { merge: true });
+	await setDoc(
+		doc(db, 'songLists', listId),
+		{ items, updatedAt: now, pinned: L.pinned === true },
+		{ merge: true }
+	);
 	await syncListIndexes(db, listId, next, L);
 	await recomputeSongAccessGrantsForOwner(db, ownerId);
 }

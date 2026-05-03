@@ -8,6 +8,7 @@
 	let title = $state('');
 	let description = $state('');
 	let visibility = $state<ListVisibility>('private');
+	let pinned = $state(false);
 	let studentUid = $state('');
 	let err = $state<string | null>(null);
 	let busy = $state(false);
@@ -25,6 +26,7 @@
 			const id = await createSongList(getFirebaseDb(), u.uid, {
 				title,
 				description,
+				pinned,
 				visibility,
 				sharedWith,
 				items: {}
@@ -52,6 +54,10 @@
 			<p class="label-caps mb-2 pl-1">Description</p>
 			<textarea class="glass-input min-h-[100px] rounded-2xl" bind:value={description} ></textarea>
 		</div>
+		<label class="flex cursor-pointer items-center gap-3 rounded-2xl border border-white/10 bg-black/15 px-4 py-3">
+			<input type="checkbox" bind:checked={pinned} class="rounded border-white/30" />
+			<span class="text-sm text-on-surface">Pin on dashboard</span>
+		</label>
 		<div>
 			<p class="label-caps mb-2 pl-1">Visibility</p>
 			<select class="glass-input" bind:value={visibility}>

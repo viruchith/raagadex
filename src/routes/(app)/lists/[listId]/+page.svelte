@@ -3,37 +3,48 @@
 	import { getFirebaseDb } from '$lib/firebase/client';
 	import { firebaseUser } from '$lib/stores/auth';
 	import { updateSongList, updateListItemsOrder, deleteSongList } from '$lib/services/songLists';
-	import { subscribeMySongs } from '$lib/services/songs';
-	import type { SongList, Song, ListVisibility } from '$lib/models/schema';
+	import { subscribeMyCarnaticSongs } from '$lib/services/carnaticSongs';
+	import { subscribeMyFilmSongs } from '$lib/services/filmSongs';
+	import { resolveListSongItem, songDisplayName, type ResolvedSong } from '$lib/services/songResolve';
+	import type { SongList, ListVisibility, CarnaticSong, FilmSong } from '$lib/models/schema';
 	import { canEditSongList, canReadSongList } from '$lib/permissions/song';
 	import { collection, doc, onSnapshot } from 'firebase/firestore';
+	import { COL } from '$lib/firestore/collections';
 	import { goto } from '$app/navigation';
 	import ChevronUp from 'lucide-svelte/icons/chevron-up';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
+	import GripVertical from 'lucide-svelte/icons/grip-vertical';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import Copy from 'lucide-svelte/icons/copy';
+	import SearchSongPicker from '$lib/components/SearchSongPicker.svelte';
 
 	const listId = $derived($page.params.listId ?? '');
 
 	let list = $state<SongList | null>(null);
-	let mySongs = $state<Record<string, Song>>({});
-	let listSongs = $state<Record<string, Song | undefined>>({});
+	let myCarnatic = $state<Record<string, CarnaticSong>>({});
+	let myFilm = $state<Record<string, FilmSong>>({});
+	let resolvedByItemKey = $state<Record<string, ResolvedSong | undefined>>({});
 	let err = $state<string | null>(null);
 	let addSongId = $state('');
+	let addKind = $state<'carnatic' | 'film'>('carnatic');
 	let studentUid = $state('');
 	let visibility = $state<ListVisibility>('private');
+	let listPinned = $state(false);
+	let reorderDragFrom = $state<number | null>(null);
+	let reorderDragOver = $state<number | null>(null);
 
 	$effect(() => {
 		const id = listId;
 		if (!id) return;
 		const db = getFirebaseDb();
 		const off = onSnapshot(
-			doc(db, 'songLists', id),
+			doc(db, COL.songLists, id),
 			(snap) => {
 				err = null;
 				list = snap.exists() ? (snap.data() as SongList) : null;
 				if (list) {
 					visibility = list.visibility;
+					listPinned = list.pinned === true;
 					studentUid = list.sharedWith ? Object.keys(list.sharedWith).join(', ') : '';
 				}
 			},
@@ -48,38 +59,112 @@
 		const u = $firebaseUser;
 		if (!u) return;
 		const db = getFirebaseDb();
-		return subscribeMySongs(db, u.uid, (s) => {
-			mySongs = s;
+		const u1 = subscribeMyCarnaticSongs(db, u.uid, (s) => {
+			myCarnatic = s;
 		});
+		const u2 = subscribeMyFilmSongs(db, u.uid, (s) => {
+			myFilm = s;
+		});
+		return () => {
+			u1();
+			u2();
+		};
 	});
 
 	$effect(() => {
-		const db = getFirebaseDb();
 		const L = list;
-		listSongs = {};
-		if (!L?.items) return;
-		const uniq = [...new Set(Object.values(L.items).map((i) => i.songId))];
-		const offs = uniq.map((sid) =>
-			onSnapshot(doc(db, 'songs', sid), (snap) => {
-				const next = snap.exists() ? (snap.data() as Song) : undefined;
-				listSongs = { ...listSongs, [sid]: next };
-			})
-		);
-		return () => offs.forEach((o) => o());
+		const db = getFirebaseDb();
+		if (!L?.items) {
+			resolvedByItemKey = {};
+			return;
+		}
+		const unsubs: (() => void)[] = [];
+		resolvedByItemKey = {};
+		for (const [itemKey, it] of Object.entries(L.items)) {
+			if (!it.songId) continue;
+			if (it.songKind === 'carnatic') {
+				unsubs.push(
+					onSnapshot(
+						doc(db, COL.carnaticSongs, it.songId),
+						(snap) => {
+							if (!snap.exists()) {
+								resolvedByItemKey = { ...resolvedByItemKey, [itemKey]: undefined };
+								return;
+							}
+							const song = snap.data() as CarnaticSong;
+							resolvedByItemKey = {
+								...resolvedByItemKey,
+								[itemKey]: { kind: 'carnatic', id: it.songId, song }
+							};
+						},
+						() => {
+							resolvedByItemKey = { ...resolvedByItemKey, [itemKey]: undefined };
+						}
+					)
+				);
+			} else if (it.songKind === 'film') {
+				unsubs.push(
+					onSnapshot(
+						doc(db, COL.filmSongs, it.songId),
+						(snap) => {
+							if (!snap.exists()) {
+								resolvedByItemKey = { ...resolvedByItemKey, [itemKey]: undefined };
+								return;
+							}
+							const song = snap.data() as FilmSong;
+							resolvedByItemKey = {
+								...resolvedByItemKey,
+								[itemKey]: { kind: 'film', id: it.songId, song }
+							};
+						},
+						() => {
+							resolvedByItemKey = { ...resolvedByItemKey, [itemKey]: undefined };
+						}
+					)
+				);
+			} else {
+				let cancelled = false;
+				resolveListSongItem(db, it).then((r) => {
+					if (cancelled) return;
+					resolvedByItemKey = { ...resolvedByItemKey, [itemKey]: r ?? undefined };
+				});
+				unsubs.push(() => {
+					cancelled = true;
+				});
+			}
+		}
+		return () => unsubs.forEach((u) => u());
 	});
 
 	const orderedItems = $derived.by(() => {
 		if (!list?.items) return [];
 		return Object.entries(list.items)
-			.map(([id, it]) => ({ id, ...it }))
-			.sort((a, b) => a.order - b.order);
+			.map(([itemKey, it]) => ({ itemKey, ...it }))
+			.sort((a, b) => {
+				const d = a.order - b.order;
+				return d !== 0 ? d : a.itemKey.localeCompare(b.itemKey);
+			});
 	});
 
 	const canEdit = $derived(canEditSongList($firebaseUser?.uid, list));
 	const canRead = $derived(canReadSongList($firebaseUser?.uid, list));
 
-	function resolveSong(sid: string) {
-		return listSongs[sid] ?? mySongs[sid];
+	const songIdsAlreadyInListForKind = $derived.by(() => {
+		if (!list?.items) return [] as string[];
+		const ids: string[] = [];
+		for (const it of Object.values(list.items)) {
+			if (it.songKind === addKind) ids.push(it.songId);
+		}
+		return ids;
+	});
+
+	function resolveRow(itemKey: string) {
+		return resolvedByItemKey[itemKey];
+	}
+
+	function songHref(it: { songKind?: string; songId: string; itemKey: string }) {
+		const k = it.songKind ?? resolveRow(it.itemKey)?.kind ?? 'carnatic';
+		return k === 'film' ? `/film-songs/${it.songId}` : `/carnatic-songs/${it.songId}`;
 	}
 
 	async function saveSharing() {
@@ -97,6 +182,7 @@
 			{
 				title: list.title,
 				description: list.description,
+				pinned: listPinned,
 				visibility,
 				sharedWith: sw,
 				items: list.items
@@ -109,10 +195,10 @@
 		if (!listId || !list || !$firebaseUser || !canEdit || !addSongId) return;
 		const max = orderedItems.reduce((m, it) => Math.max(m, it.order), -1);
 		const db = getFirebaseDb();
-		const key = doc(collection(db, 'songLists')).id;
+		const key = doc(collection(db, COL.songLists)).id;
 		const nextItems = {
 			...list.items,
-			[key]: { songId: addSongId, order: max + 1, notes: '' }
+			[key]: { songKind: addKind, songId: addSongId, order: max + 1, notes: '' }
 		};
 		await updateListItemsOrder(db, listId, $firebaseUser.uid, nextItems);
 		addSongId = '';
@@ -125,17 +211,67 @@
 		await updateListItemsOrder(getFirebaseDb(), listId, $firebaseUser.uid, next);
 	}
 
+	function persistItemOrder(arr: typeof orderedItems) {
+		const nextItems: SongList['items'] = {};
+		arr.forEach((it, i) => {
+			nextItems[it.itemKey] = {
+				songKind: it.songKind,
+				songId: it.songId,
+				order: i,
+				notes: it.notes
+			};
+		});
+		return nextItems;
+	}
+
 	async function moveItem(idx: number, dir: -1 | 1) {
 		if (!listId || !list || !$firebaseUser || !canEdit) return;
 		const arr = [...orderedItems];
 		const j = idx + dir;
 		if (j < 0 || j >= arr.length) return;
 		[arr[idx], arr[j]] = [arr[j], arr[idx]];
-		const nextItems: SongList['items'] = {};
-		arr.forEach((it, i) => {
-			nextItems[it.id] = { songId: it.songId, order: i, notes: it.notes };
-		});
-		await updateListItemsOrder(getFirebaseDb(), listId, $firebaseUser.uid, nextItems);
+		await updateListItemsOrder(getFirebaseDb(), listId, $firebaseUser.uid, persistItemOrder(arr));
+	}
+
+	function onReorderDragStart(idx: number, e: DragEvent) {
+		reorderDragFrom = idx;
+		reorderDragOver = null;
+		e.dataTransfer!.effectAllowed = 'move';
+		e.dataTransfer!.setData('text/plain', String(idx));
+	}
+
+	function onReorderDragEnd() {
+		reorderDragFrom = null;
+		reorderDragOver = null;
+	}
+
+	function onReorderDragOver(idx: number, e: DragEvent) {
+		e.preventDefault();
+		e.dataTransfer!.dropEffect = 'move';
+		if (reorderDragFrom !== null && reorderDragFrom !== idx) reorderDragOver = idx;
+	}
+
+	function onReorderDragLeave(idx: number, e: DragEvent) {
+		const li = e.currentTarget as HTMLElement;
+		const rel = e.relatedTarget as Node | null;
+		if (rel && li.contains(rel)) return;
+		if (reorderDragOver === idx) reorderDragOver = null;
+	}
+
+	async function reorderFromDrag(fromIdx: number, toIdx: number) {
+		if (!listId || !list || !$firebaseUser || !canEdit || fromIdx === toIdx) return;
+		const arr = [...orderedItems];
+		const [item] = arr.splice(fromIdx, 1);
+		arr.splice(toIdx, 0, item);
+		await updateListItemsOrder(getFirebaseDb(), listId, $firebaseUser.uid, persistItemOrder(arr));
+	}
+
+	async function onReorderDrop(toIdx: number, e: DragEvent) {
+		e.preventDefault();
+		const from = reorderDragFrom;
+		onReorderDragEnd();
+		if (from === null) return;
+		await reorderFromDrag(from, toIdx);
 	}
 
 	async function saveItemNotes(itemKey: string, notes: string) {
@@ -180,8 +316,12 @@
 
 		{#if canEdit}
 			<section class="glass-panel mb-8 rounded-2xl p-6">
-				<h2 class="font-display text-xl text-primary">Sharing</h2>
+				<h2 class="font-display text-xl text-primary">List settings</h2>
 				<div class="mt-4 flex flex-col gap-4">
+					<label class="flex cursor-pointer items-center gap-3 rounded-2xl border border-white/10 bg-black/15 px-4 py-3">
+						<input type="checkbox" bind:checked={listPinned} class="rounded border-white/30" />
+						<span class="text-sm text-on-surface">Pin on dashboard</span>
+					</label>
 					<select class="glass-input" bind:value={visibility}>
 						<option value="private">Private</option>
 						<option value="shared">Shared (student UIDs)</option>
@@ -200,7 +340,7 @@
 							class="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary"
 							onclick={saveSharing}
 						>
-							Save visibility
+							Save settings
 						</button>
 						<button
 							type="button"
@@ -216,37 +356,85 @@
 				</div>
 			</section>
 
-			<section class="glass-panel mb-8 rounded-2xl p-6">
+			<section class="glass-panel relative z-20 mb-8 overflow-visible rounded-2xl p-6">
 				<h2 class="font-display text-xl text-primary">Add song</h2>
-				<div class="mt-4 flex flex-wrap gap-3">
-					<select class="glass-input max-w-md flex-1" bind:value={addSongId}>
-						<option value="">Choose from your library…</option>
-						{#each Object.entries(mySongs) as [sid, s] (sid)}
-							<option value={sid}>{s.title}</option>
-						{/each}
-					</select>
-					<button
-						type="button"
-						class="rounded-full bg-secondary-container px-5 py-3 text-sm font-semibold text-on-secondary-container"
-						onclick={addSongToList}
-					>
-						Add
-					</button>
+				<div class="mt-4 flex flex-col gap-3">
+					<label class="block max-w-xs">
+						<span class="label-caps mb-1 block pl-1">Library</span>
+						<select
+							class="glass-input w-full"
+							bind:value={addKind}
+							onchange={() => {
+								addSongId = '';
+							}}
+						>
+							<option value="carnatic">Carnatic</option>
+							<option value="film">Film</option>
+						</select>
+					</label>
+					<div class="flex flex-wrap items-end gap-3">
+						<SearchSongPicker
+							bind:valueId={addSongId}
+							kind={addKind}
+							carnaticSongs={myCarnatic}
+							filmSongs={myFilm}
+							label="Song"
+							excludeSongIds={songIdsAlreadyInListForKind}
+						/>
+						<button
+							type="button"
+							class="shrink-0 rounded-full bg-secondary-container px-5 py-3 text-sm font-semibold text-on-secondary-container"
+							onclick={addSongToList}
+						>
+							Add
+						</button>
+					</div>
 				</div>
 			</section>
 		{/if}
 
-		<section class="glass-panel rounded-2xl p-6">
-			<h2 class="font-display text-xl text-primary">Order</h2>
+		<section class="glass-panel relative z-10 rounded-2xl p-6">
+			<h2 class="font-display text-xl text-primary">Order songs</h2>
+			{#if canEdit && orderedItems.length > 0}
+				<p class="mt-2 text-sm text-on-surface-variant">
+					Drag the grip to reorder, or use the arrows. Order is saved automatically.
+				</p>
+			{/if}
 			<ul class="mt-6 space-y-4">
-				{#each orderedItems as it, idx (it.id)}
-					<li class="rounded-xl border border-white/10 bg-black/20 p-4">
+				{#each orderedItems as it, idx (it.itemKey)}
+					<li
+						class="rounded-xl border border-white/10 bg-black/20 p-4 transition-[opacity,box-shadow] {reorderDragOver === idx
+							? 'ring-2 ring-primary/45 ring-offset-2 ring-offset-[rgba(17,18,33,0.85)]'
+							: ''} {reorderDragFrom === idx ? 'opacity-55' : ''}"
+						ondragover={(e) => canEdit && onReorderDragOver(idx, e)}
+						ondragleave={(e) => canEdit && onReorderDragLeave(idx, e)}
+						ondrop={(e) => canEdit && onReorderDrop(idx, e)}
+					>
 						<div class="flex flex-wrap items-start justify-between gap-3">
+							{#if canEdit}
+								<div
+									class="-ml-1 shrink-0 cursor-grab touch-none rounded-lg p-2 text-on-surface-variant hover:bg-white/10 active:cursor-grabbing"
+									role="button"
+									tabindex="0"
+									aria-label="Drag to reorder"
+									draggable="true"
+									ondragstart={(e) => onReorderDragStart(idx, e)}
+									ondragend={onReorderDragEnd}
+								>
+									<GripVertical class="h-5 w-5" aria-hidden="true" />
+								</div>
+							{/if}
 							<div class="min-w-0 flex-1">
 								<p class="font-display text-lg text-on-surface">
-									{resolveSong(it.songId)?.title ?? '…'}
+									{#if resolveRow(it.itemKey)}
+										{songDisplayName(resolveRow(it.itemKey)!)}
+									{:else}
+										…
+									{/if}
 								</p>
-								<p class="text-xs text-on-surface-variant">{resolveSong(it.songId)?.ragam ?? ''}</p>
+								<p class="text-xs text-on-surface-variant">
+									{it.songKind ?? resolveRow(it.itemKey)?.kind ?? '—'} · {it.songId.slice(0, 8)}…
+								</p>
 							</div>
 							{#if canEdit}
 								<div class="flex gap-1">
@@ -270,7 +458,7 @@
 										type="button"
 										class="rounded-lg p-2 text-error hover:bg-error/10"
 										aria-label="Remove"
-										onclick={() => removeItem(it.id)}
+										onclick={() => removeItem(it.itemKey)}
 									>
 										<Trash2 class="h-5 w-5" />
 									</button>
@@ -283,14 +471,14 @@
 								<textarea
 									class="glass-input mt-1 min-h-[72px] rounded-xl text-sm"
 									value={it.notes ?? ''}
-									onblur={(e) => saveItemNotes(it.id, (e.target as HTMLTextAreaElement).value)}
+									onblur={(e) => saveItemNotes(it.itemKey, (e.target as HTMLTextAreaElement).value)}
 								></textarea>
 							</label>
 						{:else if it.notes}
 							<p class="mt-3 whitespace-pre-wrap text-sm text-on-surface-variant">{it.notes}</p>
 						{/if}
-						{#if resolveSong(it.songId)}
-							<a href="/songs/{it.songId}" class="mt-2 inline-block text-sm font-semibold text-secondary hover:underline"
+						{#if resolveRow(it.itemKey)}
+							<a href={songHref(it)} class="mt-2 inline-block text-sm font-semibold text-secondary hover:underline"
 								>Open song</a
 							>
 						{/if}

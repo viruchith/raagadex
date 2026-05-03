@@ -2,6 +2,7 @@
 	import './layout.css';
 	import { onMount } from 'svelte';
 	import { startAuthListener } from '$lib/auth/initFirebaseAuth';
+	import { APP_VERSION } from '$lib/appVersion';
 	import type { Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -101,4 +102,14 @@
 	{@html `<script type="application/ld+json">${jsonLd}</script>`}
 </svelte:head>
 
-{@render children()}
+<div class="flex min-h-dvh flex-col bg-background">
+	<div class="flex min-h-0 flex-1 flex-col">
+		{@render children()}
+	</div>
+	<footer
+		class="shrink-0 border-t border-white/10 bg-background/90 px-4 py-2.5 text-center text-[11px] tracking-wide text-on-surface-variant backdrop-blur-sm"
+		aria-label="Application version"
+	>
+		RaagaDex <span class="tabular-nums opacity-90">v{APP_VERSION}</span>
+	</footer>
+</div>

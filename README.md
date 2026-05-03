@@ -1,6 +1,8 @@
 # RaagaDex
 
-Web app for Indian classical musicians (Carnatic-first, film included): songs, media, lists, and sharing—built with **SvelteKit**, **Tailwind CSS**, and **Firebase** (Auth, Firestore, Storage).
+Web app for Indian classical musicians (**Carnatic** and **film** repertoire): songs, media uploads, lookup tables (ragams, composers, movies, …), curated lists, and Firebase-based sharing. Built with **SvelteKit**, **Tailwind CSS**, and **Firebase** (Auth, Firestore, Storage).
+
+**Current release:** `v0.1.1` (see `package.json`). The running build shows **`v{version}`** in the site footer (injected at build time).
 
 ## Prerequisites
 
@@ -34,13 +36,15 @@ npm install
 
 2. Edit **`.env`** and set your Firebase web app values (all `PUBLIC_*` variables). These are **not** secret server keys; they identify your Firebase project in the browser.
 
-3. In the [Firebase Console](https://console.firebase.google.com/), enable **Firestore**, **Storage**, **Authentication** (Google provider), then deploy rules from this directory:
+3. In the [Firebase Console](https://console.firebase.google.com/), enable **Firestore**, **Storage**, **Authentication** (Google provider), then deploy rules and indexes from this directory:
 
    ```bash
    firebase login
    firebase use <your-project-id>
-   firebase deploy --only firestore,storage
+   firebase deploy --only firestore:rules,firestore:indexes,storage
    ```
+
+   Composite indexes for lookup search (`ownerId` + name/title fields, etc.) live in **`firestore.indexes.json`**—deploy them so searchable dropdowns work.
 
    Hosting (after a build):
 
@@ -65,7 +69,7 @@ The dev server defaults to **http://localhost:5173** (Vite). Open that URL; sign
 npm run build
 ```
 
-Output is written to **`build/`** (SvelteKit static adapter).
+Output is written to **`build/`** (SvelteKit static adapter). The UI footer reads **`package.json` → `version`** via Vite (`vite.config.ts`).
 
 ## Preview production build locally
 
@@ -87,6 +91,15 @@ Watch mode:
 npm run check:watch
 ```
 
+## Data model (high level)
+
+| Area | Collections / notes |
+|------|---------------------|
+| Songs | **`carnaticSongs`**, **`filmSongs`** — associations use Firestore **`DocumentReference`** fields into lookup collections |
+| Lookups | **`ragams`**, **`thaalams`**, **`composers`**, **`songTypes`**, **`teachers`**, **`movies`**, **`musicDirectors`**, **`actors`**, **`moods`** — each has CRUD under **`/lookups`** |
+| Lists | **`songLists`** — items store **`songKind`** (`carnatic` \| `film`) and **`songId`** |
+| Sharing | **`carnaticSongGrants`** / **`filmSongGrants`** — recomputed from list visibility |
+
 ## Debug
 
 ### App not loading / “Firebase is not configured”
@@ -97,7 +110,18 @@ npm run check:watch
 ### Auth or database permission errors
 
 - Deploy **`firestore.rules`** and **`storage.rules`** to the same Firebase project as your `.env` keys.
-- In the console, confirm **Authorized domains** includes `localhost` for local dev.
+- In the console, confirm **Authorized domains** includes `localhost` (and your production domain) under **Authentication → Settings**.
+- If Firestore logs **`permission-denied`** on snapshot listeners, deploy this repo’s **`firestore.rules`** (`firebase deploy --only firestore:rules`). Rules must use **`resource.data`** for fields you filter on (e.g. `ownerId`); using **`get()` on the same collection/document you’re querying** often causes **collection queries** to be rejected even when individual reads would work.
+- Also confirm indexes: `firebase deploy --only firestore:indexes` using the same Firebase project as **`PUBLIC_FIREBASE_*`** in `.env`.
+
+### “Cross-Origin-Opener-Policy would block window.close” (Google sign-in)
+
+- This app uses **`signInWithRedirect`** for Google (no OAuth popup), which avoids that COOP limitation.
+- **Hosting** sets **`Cross-Origin-Opener-Policy: same-origin-allow-popups`** in **`firebase.json`**; **Vite dev** sets the same header so behavior matches production.
+
+### Lookup search errors / failed queries
+
+- Deploy **`firestore.indexes.json`** (`firebase deploy --only firestore:indexes`).
 
 ### Blank routes or 404 after refresh on deployed hosting
 
@@ -122,9 +146,11 @@ Then attach your IDE’s debugger to the printed inspector URL.
 |------|---------|
 | `src/` | SvelteKit routes and components |
 | `src/lib/models/schema.ts` | Firestore document shapes |
+| `src/lib/appVersion.ts` | App version string from build (`package.json`) |
 | `firestore.rules` / `firestore.indexes.json` | Firestore security and indexes |
 | `storage.rules` | Cloud Storage security rules |
 | `firebase.json` | Firebase Hosting / deploy config |
+| `vite.config.ts` | Injects `__APP_VERSION__` from `package.json` |
 
 ## License
 

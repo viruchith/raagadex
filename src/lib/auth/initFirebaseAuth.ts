@@ -1,10 +1,11 @@
 import { browser } from '$app/environment';
 import {
 	createUserWithEmailAndPassword,
+	getRedirectResult,
 	GoogleAuthProvider,
 	onAuthStateChanged,
 	signInWithEmailAndPassword,
-	signInWithPopup,
+	signInWithRedirect,
 	signOut,
 	updateProfile,
 	type User
@@ -26,26 +27,35 @@ export function startAuthListener() {
 	const auth = getFirebaseAuth();
 	const db = getFirebaseDb();
 	if (unsub) unsub();
-	unsub = onAuthStateChanged(auth, async (u: User | null) => {
-		firebaseUser.set(u);
-		if (u) {
-			try {
-				const p = await ensureUserProfile(db, u);
-				userProfile.set(p);
-			} catch {
-				userProfile.set(null);
-			}
-		} else {
-			userProfile.set(null);
-		}
-		authReady.set(true);
-	});
+
+	// Finish Google OAuth redirect before attaching auth listener (avoids popup + COOP / window.close issues).
+	void getRedirectResult(auth)
+		.catch(() => {
+			/* no pending redirect */
+		})
+		.finally(() => {
+			unsub = onAuthStateChanged(auth, async (u: User | null) => {
+				firebaseUser.set(u);
+				if (u) {
+					try {
+						const p = await ensureUserProfile(db, u);
+						userProfile.set(p);
+					} catch {
+						userProfile.set(null);
+					}
+				} else {
+					userProfile.set(null);
+				}
+				authReady.set(true);
+			});
+		});
 }
 
+/** Uses full-page redirect so hosting COOP headers cannot block OAuth popup teardown (`window.close`). */
 export async function signInWithGoogle() {
 	const auth = getFirebaseAuth();
 	const provider = new GoogleAuthProvider();
-	await signInWithPopup(auth, provider);
+	await signInWithRedirect(auth, provider);
 }
 
 export async function registerWithEmail(email: string, password: string, displayName: string) {

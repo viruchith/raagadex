@@ -17,14 +17,14 @@
 
 {#if !$authReady}
 	<div
-		class="flex min-h-screen items-center justify-center bg-background text-on-surface-variant"
+		class="flex min-h-0 flex-1 items-center justify-center bg-background py-16 text-on-surface-variant"
 		role="status"
 		aria-live="polite"
 	>
 		Starting RaagaDex…
 	</div>
 {:else if !$firebaseUser}
-	<div class="flex min-h-screen items-center justify-center bg-background text-on-surface-variant" role="status">
+	<div class="flex min-h-0 flex-1 items-center justify-center bg-background py-16 text-on-surface-variant" role="status">
 		Opening sign-in…
 	</div>
 {:else}
