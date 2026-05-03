@@ -10,7 +10,7 @@
 	import ArrowRight from 'lucide-svelte/icons/arrow-right';
 	import { authReady, firebaseUser } from '$lib/stores/auth';
 
-	const canonical = 'https://raagadex.com/';
+	const canonical = 'https://raagadex.web.app/';
 
 	const features = [
 		{

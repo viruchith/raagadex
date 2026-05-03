@@ -7,7 +7,7 @@
 
 	let { children }: { children: Snippet } = $props();
 
-	const siteUrl = 'https://raagadex.com';
+	const siteUrl = 'https://raagadex.web.app';
 	const structuredData = {
 		'@context': 'https://schema.org',
 		'@graph': [
@@ -69,8 +69,8 @@
 		property="og:description"
 		content="Store, organize, and share Carnatic and film songs. RaagaDex helps musicians and teachers preserve compositions, create curated song lists, and guide students effectively."
 	/>
-	<meta property="og:url" content="https://raagadex.com" />
-	<meta property="og:image" content="https://raagadex.com/og-image.png" />
+	<meta property="og:url" content="https://raagadex.web.app" />
+	<meta property="og:image" content="https://raagadex.web.app/og-image.png" />
 	<meta property="og:image:alt" content="RaagaDex app interface showing Carnatic song library and ragam details" />
 
 	<meta name="twitter:card" content="summary_large_image" />
@@ -79,7 +79,7 @@
 		name="twitter:description"
 		content="A professional app for Carnatic musicians to manage songs, ragams, practice lists, and student sharing."
 	/>
-	<meta name="twitter:image" content="https://raagadex.com/og-image.png" />
+	<meta name="twitter:image" content="https://raagadex.web.app/og-image.png" />
 	<meta name="twitter:site" content="@raagadex" />
 
 	<meta name="application-name" content="RaagaDex" />
