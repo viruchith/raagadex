@@ -20,7 +20,7 @@
 
 	$effect(() => {
 		if (!browser) return;
-		if ($authReady && $firebaseUser) queueMicrotask(() => goto('/'));
+		if ($authReady && $firebaseUser) queueMicrotask(() => goto('/dashboard', { replaceState: true }));
 	});
 
 	async function onGoogle() {

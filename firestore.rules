@@ -3,29 +3,40 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function songData(songId) {
-      return get(/databases/$(database)/documents/songs/$(songId)).data;
+    function carnaticData(songId) {
+      return get(/databases/$(database)/documents/carnaticSongs/$(songId)).data;
+    }
+    function carnaticExists(songId) {
+      return exists(/databases/$(database)/documents/carnaticSongs/$(songId));
+    }
+    function carnaticOwner(songId) {
+      return carnaticData(songId).ownerId;
     }
 
-    function songExists(songId) {
-      return exists(/databases/$(database)/documents/songs/$(songId));
+    function filmData(songId) {
+      return get(/databases/$(database)/documents/filmSongs/$(songId)).data;
     }
-
-    function songOwnerId(songId) {
-      return songData(songId).ownerId;
+    function filmExists(songId) {
+      return exists(/databases/$(database)/documents/filmSongs/$(songId));
+    }
+    function filmOwner(songId) {
+      return filmData(songId).ownerId;
     }
 
     function listData(listId) {
       return get(/databases/$(database)/documents/songLists/$(listId)).data;
     }
-
     function listExists(listId) {
       return exists(/databases/$(database)/documents/songLists/$(listId));
     }
 
-    function hasPrincipalGrant(songId, principalId) {
-      return exists(/databases/$(database)/documents/songAccessGrants/$(songId)/principals/$(principalId))
-        && get(/databases/$(database)/documents/songAccessGrants/$(songId)/principals/$(principalId)).data.granted == true;
+    function hasCarnaticGrant(songId, principalId) {
+      return exists(/databases/$(database)/documents/carnaticSongGrants/$(songId)/principals/$(principalId))
+        && get(/databases/$(database)/documents/carnaticSongGrants/$(songId)/principals/$(principalId)).data.granted == true;
+    }
+    function hasFilmGrant(songId, principalId) {
+      return exists(/databases/$(database)/documents/filmSongGrants/$(songId)/principals/$(principalId))
+        && get(/databases/$(database)/documents/filmSongGrants/$(songId)/principals/$(principalId)).data.granted == true;
     }
 
     match /users/{uid} {
@@ -38,56 +49,135 @@ service cloud.firestore {
         && request.resource.data.updatedAt is int;
     }
 
-    match /songs/{songId} {
-      allow read: if songExists(songId) && (
-          (request.auth != null && (
-            songOwnerId(songId) == request.auth.uid
-            || hasPrincipalGrant(songId, request.auth.uid)
-          ))
-          || (request.auth == null && hasPrincipalGrant(songId, '__public__'))
-        );
+    function lookupWriteFields() {
+      return request.resource.data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt']);
+    }
+
+    match /ragams/{docId} {
+      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid && lookupWriteFields();
+      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+    match /thaalams/{docId} {
+      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid && lookupWriteFields();
+      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+    match /composers/{docId} {
+      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid && lookupWriteFields();
+      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+    match /songTypes/{docId} {
+      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid && lookupWriteFields();
+      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+    match /teachers/{docId} {
+      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid && lookupWriteFields();
+      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+    match /musicDirectors/{docId} {
+      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid && lookupWriteFields();
+      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+    match /actors/{docId} {
+      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid && lookupWriteFields();
+      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+    match /moods/{docId} {
+      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid && lookupWriteFields();
+      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+    match /movies/{docId} {
+      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid && lookupWriteFields();
+      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /carnaticSongs/{songId} {
+      // Use resource.data for ownership — rules that call get() on this same document
+      // break collection queries (e.g. where ownerId == uid).
+      allow read: if (request.auth != null && resource.data.ownerId == request.auth.uid)
+        || (request.auth != null && hasCarnaticGrant(songId, request.auth.uid))
+        || (request.auth == null && hasCarnaticGrant(songId, '__public__'));
 
       allow create: if request.auth != null
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.keys().hasAll([
-          'ownerId', 'genre', 'title', 'createdAt', 'updatedAt', 'media', 'accompaniment'
+          'ownerId', 'songName', 'createdAt', 'updatedAt', 'mp3Files', 'attachments', 'tags'
         ])
-        && request.resource.data.genre is string
-        && request.resource.data.genre in ['carnatic', 'film']
-        && request.resource.data.title is string
-        && request.resource.data.title.size() > 0
-        && request.resource.data.title.size() < 600
-        && request.resource.data.media is map
-        && request.resource.data.accompaniment is map;
+        && request.resource.data.songName is string
+        && request.resource.data.songName.size() > 0
+        && request.resource.data.songName.size() < 600
+        && request.resource.data.mp3Files is list
+        && request.resource.data.attachments is list
+        && request.resource.data.tags is list;
 
       allow update: if request.auth != null
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.keys().hasAll([
-          'ownerId', 'genre', 'title', 'createdAt', 'updatedAt', 'media', 'accompaniment'
+          'ownerId', 'songName', 'createdAt', 'updatedAt', 'mp3Files', 'attachments', 'tags'
+        ]);
+
+      allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /filmSongs/{songId} {
+      allow read: if (request.auth != null && resource.data.ownerId == request.auth.uid)
+        || (request.auth != null && hasFilmGrant(songId, request.auth.uid))
+        || (request.auth == null && hasFilmGrant(songId, '__public__'));
+
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasAll([
+          'ownerId', 'songName', 'decade', 'createdAt', 'updatedAt',
+          'refLinks', 'mp3Files', 'attachments', 'accompaniments', 'tags'
+        ])
+        && request.resource.data.songName is string
+        && request.resource.data.songName.size() > 0
+        && request.resource.data.songName.size() < 600
+        && request.resource.data.decade is string
+        && request.resource.data.decade.size() > 0
+        && request.resource.data.decade.size() < 80
+        && request.resource.data.refLinks is list
+        && request.resource.data.mp3Files is list
+        && request.resource.data.attachments is list
+        && request.resource.data.accompaniments is list
+        && request.resource.data.tags is list;
+
+      allow update: if request.auth != null
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasAll([
+          'ownerId', 'songName', 'decade', 'createdAt', 'updatedAt',
+          'refLinks', 'mp3Files', 'attachments', 'accompaniments', 'tags'
         ]);
 
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
     }
 
     match /songLists/{listId} {
-      allow read: if listExists(listId) && (
-          (request.auth != null && (
-            listData(listId).ownerId == request.auth.uid
-            || listData(listId).visibility == 'public'
-            || (
-              listData(listId).visibility == 'shared'
-              && request.auth.uid in listData(listId).sharedWith
-              && listData(listId).sharedWith[request.auth.uid] == true
-            )
-          ))
-          || (request.auth == null && listData(listId).visibility == 'public')
-        );
+      // Same resource.data pattern so owner queries (where ownerId == uid) are allowed.
+      allow read: if (request.auth != null && resource.data.ownerId == request.auth.uid)
+        || (request.auth != null && resource.data.visibility == 'public')
+        || (
+          request.auth != null
+          && resource.data.visibility == 'shared'
+          && request.auth.uid in resource.data.sharedWith
+          && resource.data.sharedWith[request.auth.uid] == true
+        )
+        || (request.auth == null && resource.data.visibility == 'public');
 
       allow create: if request.auth != null
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.keys().hasAll([
-          'ownerId', 'title', 'visibility', 'sharedWith', 'createdAt', 'updatedAt', 'items'
+          'ownerId', 'title', 'visibility', 'sharedWith', 'createdAt', 'updatedAt', 'items', 'pinned'
         ])
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
@@ -95,37 +185,60 @@ service cloud.firestore {
         && request.resource.data.visibility is string
         && request.resource.data.visibility in ['private', 'shared', 'public']
         && request.resource.data.sharedWith is map
-        && request.resource.data.items is map;
+        && request.resource.data.items is map
+        && request.resource.data.pinned is bool;
 
       allow update: if request.auth != null
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.keys().hasAll([
-          'ownerId', 'title', 'visibility', 'sharedWith', 'createdAt', 'updatedAt', 'items'
-        ]);
+          'ownerId', 'title', 'visibility', 'sharedWith', 'createdAt', 'updatedAt', 'items', 'pinned'
+        ])
+        && request.resource.data.pinned is bool;
 
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
     }
 
-    match /songAccessGrants/{songId}/principals/{principalId} {
+    match /carnaticSongGrants/{songId}/principals/{principalId} {
       allow read: if (request.auth == null && principalId == '__public__' && resource.data.granted == true)
         || (
           request.auth != null && (
             principalId == '__public__'
             || request.auth.uid == principalId
-            || request.auth.uid == songOwnerId(songId)
+            || request.auth.uid == carnaticOwner(songId)
           )
         );
 
       allow create, update: if request.auth != null
-        && songExists(songId)
-        && request.auth.uid == songOwnerId(songId)
+        && carnaticExists(songId)
+        && request.auth.uid == carnaticOwner(songId)
         && request.resource.data.keys().hasAll(['granted'])
         && request.resource.data.granted == true;
 
       allow delete: if request.auth != null
-        && songExists(songId)
-        && request.auth.uid == songOwnerId(songId);
+        && carnaticExists(songId)
+        && request.auth.uid == carnaticOwner(songId);
+    }
+
+    match /filmSongGrants/{songId}/principals/{principalId} {
+      allow read: if (request.auth == null && principalId == '__public__' && resource.data.granted == true)
+        || (
+          request.auth != null && (
+            principalId == '__public__'
+            || request.auth.uid == principalId
+            || request.auth.uid == filmOwner(songId)
+          )
+        );
+
+      allow create, update: if request.auth != null
+        && filmExists(songId)
+        && request.auth.uid == filmOwner(songId)
+        && request.resource.data.keys().hasAll(['granted'])
+        && request.resource.data.granted == true;
+
+      allow delete: if request.auth != null
+        && filmExists(songId)
+        && request.auth.uid == filmOwner(songId);
     }
 
     match /userListIndex/{ownerId}/lists/{listId} {

@@ -1,4 +1,4 @@
-import type { ListVisibility, SongList, SongListItem } from '$lib/models/schema';
+import type { ListVisibility, SongList, SongListItem, SongListItemKind } from '$lib/models/schema';
 
 const MAX = { title: 300, description: 5000, notes: 8000 };
 
@@ -11,9 +11,15 @@ export function assertVisibility(v: unknown): ListVisibility {
 	throw new Error('Invalid list visibility');
 }
 
+export function assertSongKind(v: unknown): SongListItemKind {
+	if (v === 'carnatic' || v === 'film') return v;
+	throw new Error('Invalid song kind');
+}
+
 export type SongListInput = {
 	title: string;
 	description?: string;
+	pinned?: boolean;
 	visibility: ListVisibility;
 	sharedWith?: Record<string, boolean>;
 	items?: Record<string, SongListItem>;
@@ -34,9 +40,11 @@ export function validateSongListInput(input: SongListInput, opts?: { partial?: b
 			}
 		}
 	}
+	const pinned = input.pinned === true;
 	return {
 		title,
-		description: description || undefined,
+		description,
+		pinned,
 		visibility,
 		sharedWith: visibility === 'shared' ? (input.sharedWith ?? {}) : {},
 		items: input.items
@@ -46,13 +54,15 @@ export function validateSongListInput(input: SongListInput, opts?: { partial?: b
 export function normalizeListItems(items: Record<string, SongListItem>): Record<string, SongListItem> {
 	const out: Record<string, SongListItem> = {};
 	for (const [id, it] of Object.entries(items)) {
-		if (!it?.songId) continue;
+		if (!it?.songId || !it?.songKind) continue;
+		const songKind = assertSongKind(it.songKind);
 		const notes = trim(it.notes);
 		if (notes.length > MAX.notes) throw new Error('Item notes too long');
 		out[id] = {
+			songKind,
 			songId: it.songId,
 			order: Number(it.order) || 0,
-			notes: notes || undefined
+			...(notes ? { notes } : {})
 		};
 	}
 	return out;
@@ -68,7 +78,8 @@ export function buildSongListRecord(
 	return {
 		ownerId,
 		title: v.title || existing?.title || 'Untitled',
-		description: v.description ?? existing?.description,
+		description: v.description ?? existing?.description ?? '',
+		pinned: v.pinned,
 		visibility: v.visibility,
 		sharedWith: v.visibility === 'shared' ? v.sharedWith : {},
 		createdAt: existing?.createdAt ?? now,

@@ -1,77 +1,16 @@
 /**
- * RaagaDex canonical data model (Cloud Firestore).
- * Unified Carnatic + Film song, media maps on the song document, accompaniment, songLists.
+ * RaagaDex Firestore models — CarnaticSongs / FilmSongs + lookup collections.
+ * Associative fields use DocumentReference in Firestore.
  */
 
-export type SongGenre = 'carnatic' | 'film';
+import type { DocumentReference } from 'firebase/firestore';
 
 export type ListVisibility = 'private' | 'shared' | 'public';
 
-export type ReferenceSourceType = 'youtube' | 'web' | 'other';
-
-/** Stored on the song document at media.audio.{mediaId} */
-export interface MediaAudio {
-	storagePath: string;
-	fileName: string;
-	mimeType: string;
-	byteSize?: number;
-	uploadedAt: number;
-}
-
-/** Stored on the song document at media.notation.{mediaId} — PDF or image */
-export interface MediaNotation {
-	storagePath: string;
-	fileName: string;
-	mimeType: string;
-	byteSize?: number;
-	uploadedAt: number;
-}
-
-/** Plaintext / lightweight notation on the song document */
-export interface MediaTextNotation {
-	title?: string;
-	content: string;
-	updatedAt: number;
-}
-
-export interface MediaReference {
-	url: string;
-	title?: string;
-	sourceType?: ReferenceSourceType;
-	createdAt: number;
-}
-
-export interface SongMedia {
-	audio: Record<string, MediaAudio>;
-	notation: Record<string, MediaNotation>;
-	textNotation: Record<string, MediaTextNotation>;
-	references: Record<string, MediaReference>;
-}
-
-export interface AccompanimentEntry {
-	role: string;
-	artistName: string;
-}
-
-export interface Song {
-	ownerId: string;
-	genre: SongGenre;
-	title: string;
-	ragam?: string;
-	thaalam?: string;
-	composer?: string;
-	musicDirector?: string;
-	movie?: string;
-	decade?: string;
-	uniqueness?: string;
-	notes?: string;
-	createdAt: number;
-	updatedAt: number;
-	media: SongMedia;
-	accompaniment: Record<string, AccompanimentEntry>;
-}
+export type SongListItemKind = 'carnatic' | 'film';
 
 export interface SongListItem {
+	songKind: SongListItemKind;
 	songId: string;
 	order: number;
 	notes?: string;
@@ -81,8 +20,9 @@ export interface SongList {
 	ownerId: string;
 	title: string;
 	description?: string;
+	/** When true, list is highlighted on the dashboard with song previews. */
+	pinned?: boolean;
 	visibility: ListVisibility;
-	/** UIDs granted read access when visibility is shared */
 	sharedWith: Record<string, boolean>;
 	createdAt: number;
 	updatedAt: number;
@@ -94,5 +34,165 @@ export interface UserProfile {
 	email?: string;
 	photoURL?: string;
 	role: 'musician' | 'student';
+	todoItems?: Record<string, TodoItem>;
+	updatedAt: number;
+}
+
+export interface TodoItem {
+	text: string;
+	createdAt: number;
+}
+
+/** Lookup: Ragams */
+export interface Ragam {
+	ownerId: string;
+	name: string;
+	description?: string;
+	details?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** Lookup: Thaalams */
+export interface Thaalam {
+	ownerId: string;
+	name: string;
+	description?: string;
+	beats?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** Lookup: Composers */
+export interface Composer {
+	ownerId: string;
+	name: string;
+	description?: string;
+	bio?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** Lookup: Song types */
+export interface SongType {
+	ownerId: string;
+	name: string;
+	description?: string;
+	categoryName?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** Lookup: Teachers */
+export interface Teacher {
+	ownerId: string;
+	name: string;
+	description?: string;
+	teacherId?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** Lookup: Music directors */
+export interface MusicDirector {
+	ownerId: string;
+	name: string;
+	description?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** Lookup: Actors */
+export interface Actor {
+	ownerId: string;
+	name: string;
+	description?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** Lookup: Movies */
+export interface Movie {
+	ownerId: string;
+	title: string;
+	description?: string;
+	musicDirectorRef?: DocumentReference | null;
+	actorRefs?: DocumentReference[];
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** Lookup: Moods */
+export interface Mood {
+	ownerId: string;
+	name: string;
+	description?: string;
+	moodName?: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+export interface CarnaticMp3File {
+	url: string;
+	name: string;
+}
+
+export interface CarnaticAttachment {
+	url: string;
+	fileType: string;
+}
+
+/** Carnatic song document */
+export interface CarnaticSong {
+	ownerId: string;
+	songName: string;
+	ragamRef: DocumentReference | null;
+	thaalamRef: DocumentReference | null;
+	composerRef: DocumentReference | null;
+	songTypeRef: DocumentReference | null;
+	teacherRef: DocumentReference | null;
+	uniqueness?: string;
+	notes?: string;
+	mp3Files: CarnaticMp3File[];
+	attachments: CarnaticAttachment[];
+	moodRef: DocumentReference | null;
+	tags: string[];
+	createdAt: number;
+	updatedAt: number;
+}
+
+export interface FilmMp3File {
+	url: string;
+	title: string;
+	desc?: string;
+}
+
+export interface FilmAttachment {
+	url: string;
+	type: string;
+}
+
+export interface FilmAccompaniment {
+	instrument: string;
+	notesFileUrl: string;
+}
+
+/** Film song document */
+export interface FilmSong {
+	ownerId: string;
+	songName: string;
+	movieRef: DocumentReference | null;
+	decade: string;
+	ragamRef: DocumentReference | null;
+	thaalamRef: DocumentReference | null;
+	musicDirectorRef: DocumentReference | null;
+	uniqueness?: string;
+	notes?: string;
+	refLinks: string[];
+	mp3Files: FilmMp3File[];
+	attachments: FilmAttachment[];
+	accompaniments: FilmAccompaniment[];
+	tags: string[];
+	createdAt: number;
 	updatedAt: number;
 }

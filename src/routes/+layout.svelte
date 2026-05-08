@@ -2,11 +2,12 @@
 	import './layout.css';
 	import { onMount } from 'svelte';
 	import { startAuthListener } from '$lib/auth/initFirebaseAuth';
+	import { APP_VERSION } from '$lib/appVersion';
 	import type { Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
 
-	const siteUrl = 'https://raagadex.com';
+	const siteUrl = 'https://raagadex.web.app';
 	const structuredData = {
 		'@context': 'https://schema.org',
 		'@graph': [
@@ -68,8 +69,8 @@
 		property="og:description"
 		content="Store, organize, and share Carnatic and film songs. RaagaDex helps musicians and teachers preserve compositions, create curated song lists, and guide students effectively."
 	/>
-	<meta property="og:url" content="https://raagadex.com" />
-	<meta property="og:image" content="https://raagadex.com/og-image.png" />
+	<meta property="og:url" content="https://raagadex.web.app" />
+	<meta property="og:image" content="https://raagadex.web.app/og-image.png" />
 	<meta property="og:image:alt" content="RaagaDex app interface showing Carnatic song library and ragam details" />
 
 	<meta name="twitter:card" content="summary_large_image" />
@@ -78,7 +79,7 @@
 		name="twitter:description"
 		content="A professional app for Carnatic musicians to manage songs, ragams, practice lists, and student sharing."
 	/>
-	<meta name="twitter:image" content="https://raagadex.com/og-image.png" />
+	<meta name="twitter:image" content="https://raagadex.web.app/og-image.png" />
 	<meta name="twitter:site" content="@raagadex" />
 
 	<meta name="application-name" content="RaagaDex" />
@@ -101,4 +102,14 @@
 	{@html `<script type="application/ld+json">${jsonLd}</script>`}
 </svelte:head>
 
-{@render children()}
+<div class="flex min-h-dvh flex-col bg-background">
+	<div class="flex min-h-0 flex-1 flex-col">
+		{@render children()}
+	</div>
+	<footer
+		class="shrink-0 border-t border-white/10 bg-background/90 px-4 py-2.5 text-center text-[11px] tracking-wide text-on-surface-variant backdrop-blur-sm"
+		aria-label="Application version"
+	>
+		RaagaDex <span class="tabular-nums opacity-90">v{APP_VERSION}</span>
+	</footer>
+</div>
