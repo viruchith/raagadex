@@ -9,6 +9,7 @@
 	import SearchRefDropdown from '$lib/components/SearchRefDropdown.svelte';
 	import AutoExpandTextarea from '$lib/components/AutoExpandTextarea.svelte';
 	import DecadeCombobox from '$lib/components/DecadeCombobox.svelte';
+	import { FILM_DECADES } from '$lib/data/decades';
 
 	let songName = $state('');
 	let decade = $state('');
@@ -41,6 +42,10 @@
 		}
 		if (!dec) {
 			err = 'Decade is required';
+			return;
+		}
+		if (!FILM_DECADES.includes(dec as (typeof FILM_DECADES)[number])) {
+			err = 'Decade must be Vintage, Retro, or Latest';
 			return;
 		}
 		busy = true;
@@ -80,10 +85,34 @@
 				<input class="glass-input" bind:value={songName} />
 			</div>
 			<DecadeCombobox bind:value={decade} required />
-			<SearchRefDropdown collection="movies" ownerId={$firebaseUser.uid} label="Movie" bind:valueId={movieId} />
-			<SearchRefDropdown collection="ragams" ownerId={$firebaseUser.uid} label="Ragam" bind:valueId={ragamId} />
-			<SearchRefDropdown collection="thaalams" ownerId={$firebaseUser.uid} label="Thaalam" bind:valueId={thaalamId} />
-			<SearchRefDropdown collection="musicDirectors" ownerId={$firebaseUser.uid} label="Music director" bind:valueId={musicDirectorId} />
+			<SearchRefDropdown
+				collection="movies"
+				ownerId={$firebaseUser.uid}
+				label="Movie"
+				bind:valueId={movieId}
+				allowInlineCreate
+			/>
+			<SearchRefDropdown
+				collection="ragams"
+				ownerId={$firebaseUser.uid}
+				label="Ragam"
+				bind:valueId={ragamId}
+				allowInlineCreate
+			/>
+			<SearchRefDropdown
+				collection="thaalams"
+				ownerId={$firebaseUser.uid}
+				label="Thaalam"
+				bind:valueId={thaalamId}
+				allowInlineCreate
+			/>
+			<SearchRefDropdown
+				collection="musicDirectors"
+				ownerId={$firebaseUser.uid}
+				label="Music director"
+				bind:valueId={musicDirectorId}
+				allowInlineCreate
+			/>
 			<div>
 				<p class="label-caps mb-1 pl-1">Uniqueness</p>
 				<AutoExpandTextarea bind:value={uniqueness} />

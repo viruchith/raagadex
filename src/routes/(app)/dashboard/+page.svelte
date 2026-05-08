@@ -79,46 +79,32 @@
 		];
 		return rows.sort((a, b) => (b.song.updatedAt ?? 0) - (a.song.updatedAt ?? 0)).slice(0, 5);
 	});
+
 </script>
 
 <div class="mx-auto max-w-5xl">
-	<header class="mb-10 text-center lg:text-left">
-		<p class="label-caps mb-3">Vidwan dashboard</p>
-		<h1 class="font-display text-4xl font-light text-primary sm:text-5xl">Your living archive</h1>
-		<p class="mt-4 max-w-2xl text-on-surface-variant">
-			Curate krithis, film melodies, recordings, and lists for concerts, teaching, and lifelong study.
-		</p>
+	<header class="mb-8 flex flex-wrap items-center justify-between gap-3">
+		<h1 class="font-display text-4xl font-light text-primary sm:text-5xl">Dashboard</h1>
+		<div class="flex flex-wrap gap-2">
+			<button
+				type="button"
+				class="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-lg transition hover:bg-primary/90"
+				onclick={() => goto('/carnatic-songs/new')}
+			>
+				Add carnatic song
+			</button>
+			<button
+				type="button"
+				class="rounded-full border border-white/20 px-5 py-2.5 text-sm font-semibold text-primary transition hover:bg-white/5"
+				onclick={() => goto('/film-songs/new')}
+			>
+				Add film song
+			</button>
+		</div>
 	</header>
 
-	<div class="grid gap-6 md:grid-cols-2">
-		<button
-			type="button"
-			class="glass-panel group flex flex-col rounded-2xl p-8 text-left transition hover:border-primary/40"
-			onclick={() => goto('/library')}
-		>
-			<p class="label-caps">Library</p>
-			<p class="font-display mt-2 text-4xl text-on-surface">{songCount}</p>
-			<p class="mt-1 text-sm text-on-surface-variant">Songs indexed</p>
-			<span class="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-primary group-hover:gap-3">
-				Open library <ArrowRight class="h-4 w-4" aria-hidden="true" />
-			</span>
-		</button>
-		<button
-			type="button"
-			class="glass-panel group flex flex-col rounded-2xl p-8 text-left transition hover:border-primary/40"
-			onclick={() => goto('/lists')}
-		>
-			<p class="label-caps">Song lists</p>
-			<p class="font-display mt-2 text-4xl text-on-surface">{listCount}</p>
-			<p class="mt-1 text-sm text-on-surface-variant">Sets & playlists</p>
-			<span class="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-primary group-hover:gap-3">
-				Manage lists <ArrowRight class="h-4 w-4" aria-hidden="true" />
-			</span>
-		</button>
-	</div>
-
 	{#if pinnedListsOrdered.length > 0}
-		<section class="mt-12">
+		<section class="mb-12">
 			<div class="mb-4 flex items-center justify-between gap-4">
 				<h2 class="font-display text-2xl text-primary">Pinned lists</h2>
 				<a href="/lists" class="text-sm font-semibold text-secondary hover:underline">All lists</a>
@@ -171,6 +157,33 @@
 			</div>
 		</section>
 	{/if}
+
+	<div class="grid gap-6 md:grid-cols-2">
+		<button
+			type="button"
+			class="glass-panel group flex flex-col rounded-2xl p-8 text-left transition hover:border-primary/40"
+			onclick={() => goto('/library')}
+		>
+			<p class="label-caps">Library</p>
+			<p class="font-display mt-2 text-4xl text-on-surface">{songCount}</p>
+			<p class="mt-1 text-sm text-on-surface-variant">Songs indexed</p>
+			<span class="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-primary group-hover:gap-3">
+				Open library <ArrowRight class="h-4 w-4" aria-hidden="true" />
+			</span>
+		</button>
+		<button
+			type="button"
+			class="glass-panel group flex flex-col rounded-2xl p-8 text-left transition hover:border-primary/40"
+			onclick={() => goto('/lists')}
+		>
+			<p class="label-caps">Song lists</p>
+			<p class="font-display mt-2 text-4xl text-on-surface">{listCount}</p>
+			<p class="mt-1 text-sm text-on-surface-variant">Sets & playlists</p>
+			<span class="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-primary group-hover:gap-3">
+				Manage lists <ArrowRight class="h-4 w-4" aria-hidden="true" />
+			</span>
+		</button>
+	</div>
 
 	<section class="mt-12">
 		<div class="mb-4 flex items-center justify-between">

@@ -4,6 +4,7 @@
 		searchLookupPrefix,
 		lookupDisplayLabel,
 		getLookupDoc,
+		createLookupQuick,
 		type LookupDoc
 	} from '$lib/services/lookups';
 	import type { LookupCollection } from '$lib/firestore/collections';
@@ -16,7 +17,8 @@
 		valueId = $bindable<string | null>(null),
 		required = false,
 		disabled = false,
-		onChange = undefined
+		onChange = undefined,
+		allowInlineCreate = false
 	}: {
 		collection: LookupCollection;
 		ownerId: string;
@@ -25,6 +27,7 @@
 		required?: boolean;
 		disabled?: boolean;
 		onChange?: (id: string | null) => void;
+		allowInlineCreate?: boolean;
 	} = $props();
 
 	let q = $state('');
@@ -32,6 +35,11 @@
 	let loading = $state(false);
 	let rows = $state<Array<{ id: string; data: LookupDoc }>>([]);
 	let selectedLabel = $state('');
+	let showCreateModal = $state(false);
+	let createName = $state('');
+	let createDescription = $state('');
+	let creating = $state(false);
+	let createErr = $state<string | null>(null);
 
 	$effect(() => {
 		if (!valueId || !ownerId) {
@@ -58,6 +66,9 @@
 			try {
 				const db = getFirebaseDb();
 				rows = await searchLookupPrefix(db, collection, ownerId, term, 40);
+			} catch (e) {
+				console.warn('[lookup search]', collection, e);
+				rows = [];
 			} finally {
 				loading = false;
 			}
@@ -76,6 +87,30 @@
 		valueId = null;
 		selectedLabel = '';
 		onChange?.(null);
+	}
+
+	async function quickCreate() {
+		createErr = null;
+		const name = createName.trim();
+		if (!name) {
+			createErr = collection === 'movies' ? 'Title is required' : 'Name is required';
+			return;
+		}
+		creating = true;
+		try {
+			const id = await createLookupQuick(getFirebaseDb(), collection, ownerId, name, createDescription);
+			const rowsNext = await searchLookupPrefix(getFirebaseDb(), collection, ownerId, '', 40);
+			rows = rowsNext;
+			const created = rowsNext.find((r) => r.id === id);
+			pick(id, created?.data);
+			showCreateModal = false;
+			createName = '';
+			createDescription = '';
+		} catch (e) {
+			createErr = e instanceof Error ? e.message : 'Create failed';
+		} finally {
+			creating = false;
+		}
 	}
 </script>
 
@@ -114,6 +149,20 @@
 			{#if loading}
 				<p class="px-4 py-3 text-sm text-on-surface-variant">Searching…</p>
 			{:else}
+				{#if allowInlineCreate}
+					<button
+						type="button"
+						class="mx-2 mb-2 w-[calc(100%-1rem)] rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-left text-sm font-semibold text-primary hover:bg-primary/15"
+						onclick={() => {
+							createName = q.trim();
+							createDescription = '';
+							createErr = null;
+							showCreateModal = true;
+						}}
+					>
+						+ Add new {label}
+					</button>
+				{/if}
 				{#each rows as row (row.id)}
 					<button
 						type="button"
@@ -126,6 +175,44 @@
 					<p class="px-4 py-3 text-sm text-on-surface-variant">No matches. Add one under Lookups.</p>
 				{/each}
 			{/if}
+		</div>
+	{/if}
+
+	{#if showCreateModal}
+		<div class="fixed inset-0 z-[220] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
+			<div class="glass-panel w-full max-w-md rounded-2xl p-5">
+				<h3 class="font-display text-xl text-primary">Add {label}</h3>
+				{#if createErr}
+					<p class="mt-3 rounded-xl border border-error/40 bg-error/10 p-3 text-sm text-error">{createErr}</p>
+				{/if}
+				<div class="mt-4 space-y-3">
+					<div>
+						<p class="label-caps mb-1 pl-1">{collection === 'movies' ? 'Title' : 'Name'} *</p>
+						<input class="glass-input" bind:value={createName} />
+					</div>
+					<div>
+						<p class="label-caps mb-1 pl-1">Description</p>
+						<textarea class="glass-input min-h-[100px] rounded-2xl" bind:value={createDescription}></textarea>
+					</div>
+				</div>
+				<div class="mt-5 flex justify-end gap-2">
+					<button
+						type="button"
+						class="rounded-full border border-white/20 px-4 py-2 text-sm text-on-surface"
+						onclick={() => (showCreateModal = false)}
+					>
+						Cancel
+					</button>
+					<button
+						type="button"
+						class="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-on-primary disabled:opacity-60"
+						disabled={creating}
+						onclick={quickCreate}
+					>
+						{creating ? 'Saving…' : 'Save'}
+					</button>
+				</div>
+			</div>
 		</div>
 	{/if}
 </div>

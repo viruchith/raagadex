@@ -11,11 +11,8 @@
 	import { collection, doc, onSnapshot } from 'firebase/firestore';
 	import { COL } from '$lib/firestore/collections';
 	import { goto } from '$app/navigation';
-	import ChevronUp from 'lucide-svelte/icons/chevron-up';
-	import ChevronDown from 'lucide-svelte/icons/chevron-down';
-	import GripVertical from 'lucide-svelte/icons/grip-vertical';
-	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import Copy from 'lucide-svelte/icons/copy';
+	import Pencil from 'lucide-svelte/icons/pencil';
 	import SearchSongPicker from '$lib/components/SearchSongPicker.svelte';
 
 	const listId = $derived($page.params.listId ?? '');
@@ -30,8 +27,7 @@
 	let studentUid = $state('');
 	let visibility = $state<ListVisibility>('private');
 	let listPinned = $state(false);
-	let reorderDragFrom = $state<number | null>(null);
-	let reorderDragOver = $state<number | null>(null);
+	let activeSongsTab = $state<'all' | 'carnatic' | 'film'>('all');
 
 	$effect(() => {
 		const id = listId;
@@ -146,6 +142,19 @@
 			});
 	});
 
+	const groupedOrderedItems = $derived.by(() => {
+		const all = orderedItems;
+		const carnatic = all.filter((it) => (it.songKind ?? resolveRow(it.itemKey)?.kind) === 'carnatic');
+		const film = all.filter((it) => (it.songKind ?? resolveRow(it.itemKey)?.kind) === 'film');
+		return { all, carnatic, film };
+	});
+
+	const visibleOrderedItems = $derived.by(() => {
+		if (activeSongsTab === 'carnatic') return groupedOrderedItems.carnatic;
+		if (activeSongsTab === 'film') return groupedOrderedItems.film;
+		return groupedOrderedItems.all;
+	});
+
 	const canEdit = $derived(canEditSongList($firebaseUser?.uid, list));
 	const canRead = $derived(canReadSongList($firebaseUser?.uid, list));
 
@@ -160,11 +169,6 @@
 
 	function resolveRow(itemKey: string) {
 		return resolvedByItemKey[itemKey];
-	}
-
-	function songHref(it: { songKind?: string; songId: string; itemKey: string }) {
-		const k = it.songKind ?? resolveRow(it.itemKey)?.kind ?? 'carnatic';
-		return k === 'film' ? `/film-songs/${it.songId}` : `/carnatic-songs/${it.songId}`;
 	}
 
 	async function saveSharing() {
@@ -211,80 +215,6 @@
 		await updateListItemsOrder(getFirebaseDb(), listId, $firebaseUser.uid, next);
 	}
 
-	function persistItemOrder(arr: typeof orderedItems) {
-		const nextItems: SongList['items'] = {};
-		arr.forEach((it, i) => {
-			nextItems[it.itemKey] = {
-				songKind: it.songKind,
-				songId: it.songId,
-				order: i,
-				notes: it.notes
-			};
-		});
-		return nextItems;
-	}
-
-	async function moveItem(idx: number, dir: -1 | 1) {
-		if (!listId || !list || !$firebaseUser || !canEdit) return;
-		const arr = [...orderedItems];
-		const j = idx + dir;
-		if (j < 0 || j >= arr.length) return;
-		[arr[idx], arr[j]] = [arr[j], arr[idx]];
-		await updateListItemsOrder(getFirebaseDb(), listId, $firebaseUser.uid, persistItemOrder(arr));
-	}
-
-	function onReorderDragStart(idx: number, e: DragEvent) {
-		reorderDragFrom = idx;
-		reorderDragOver = null;
-		e.dataTransfer!.effectAllowed = 'move';
-		e.dataTransfer!.setData('text/plain', String(idx));
-	}
-
-	function onReorderDragEnd() {
-		reorderDragFrom = null;
-		reorderDragOver = null;
-	}
-
-	function onReorderDragOver(idx: number, e: DragEvent) {
-		e.preventDefault();
-		e.dataTransfer!.dropEffect = 'move';
-		if (reorderDragFrom !== null && reorderDragFrom !== idx) reorderDragOver = idx;
-	}
-
-	function onReorderDragLeave(idx: number, e: DragEvent) {
-		const li = e.currentTarget as HTMLElement;
-		const rel = e.relatedTarget as Node | null;
-		if (rel && li.contains(rel)) return;
-		if (reorderDragOver === idx) reorderDragOver = null;
-	}
-
-	async function reorderFromDrag(fromIdx: number, toIdx: number) {
-		if (!listId || !list || !$firebaseUser || !canEdit || fromIdx === toIdx) return;
-		const arr = [...orderedItems];
-		const [item] = arr.splice(fromIdx, 1);
-		arr.splice(toIdx, 0, item);
-		await updateListItemsOrder(getFirebaseDb(), listId, $firebaseUser.uid, persistItemOrder(arr));
-	}
-
-	async function onReorderDrop(toIdx: number, e: DragEvent) {
-		e.preventDefault();
-		const from = reorderDragFrom;
-		onReorderDragEnd();
-		if (from === null) return;
-		await reorderFromDrag(from, toIdx);
-	}
-
-	async function saveItemNotes(itemKey: string, notes: string) {
-		if (!listId || !list || !$firebaseUser || !canEdit) return;
-		const cur = list.items[itemKey];
-		if (!cur) return;
-		const nextItems = {
-			...list.items,
-			[itemKey]: { ...cur, notes }
-		};
-		await updateListItemsOrder(getFirebaseDb(), listId, $firebaseUser.uid, nextItems);
-	}
-
 	async function destroyList() {
 		if (!listId || !list || !$firebaseUser || !canEdit) return;
 		if (!confirm('Delete this list permanently?')) return;
@@ -305,7 +235,7 @@
 {:else if !canRead}
 	<p class="text-error">You do not have access to this list.</p>
 {:else}
-	<div class="mx-auto max-w-4xl pb-24">
+	<div class="mx-auto max-w-4xl overflow-x-hidden pb-24">
 		<header class="mb-8">
 			<p class="label-caps">Song list</p>
 			<h1 class="font-display text-4xl text-primary">{list.title}</h1>
@@ -315,6 +245,97 @@
 		</header>
 
 		{#if canEdit}
+
+		<section class="glass-panel relative mb-8 z-10 rounded-2xl p-6">
+			<div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+				<h2 class="font-display text-xl text-primary">Songs</h2>
+				<div class="grid w-full max-w-[360px] grid-cols-3 rounded-full border border-white/15 bg-black/20 p-1">
+					<button
+						type="button"
+						class="rounded-full px-2 py-1.5 text-xs font-semibold sm:px-4 sm:text-sm {activeSongsTab === 'all'
+							? 'bg-primary text-on-primary'
+							: 'text-on-surface-variant hover:bg-white/10'}"
+						onclick={() => (activeSongsTab = 'all')}
+					>
+						All
+					</button>
+					<button
+						type="button"
+						class="rounded-full px-2 py-1.5 text-xs font-semibold sm:px-4 sm:text-sm {activeSongsTab === 'carnatic'
+							? 'bg-primary text-on-primary'
+							: 'text-on-surface-variant hover:bg-white/10'}"
+						onclick={() => (activeSongsTab = 'carnatic')}
+					>
+						Carnatic
+					</button>
+					<button
+						type="button"
+						class="rounded-full px-2 py-1.5 text-xs font-semibold sm:px-4 sm:text-sm {activeSongsTab === 'film'
+							? 'bg-primary text-on-primary'
+							: 'text-on-surface-variant hover:bg-white/10'}"
+						onclick={() => (activeSongsTab = 'film')}
+					>
+						Film
+					</button>
+				</div>
+			</div>
+			<div class="mt-6 overflow-x-auto">
+				<table class="w-full table-fixed border-collapse text-left text-sm">
+					<thead>
+						<tr class="border-b border-white/10 bg-black/20">
+							<th scope="col" class="w-12 px-2 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-primary/85">#</th>
+							<th scope="col" class="px-3 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-primary/85">
+								Song title
+							</th>
+							<th
+								scope="col"
+								class="w-24 px-2 py-3 text-right text-xs font-semibold uppercase tracking-[0.08em] text-primary/85"
+							>
+								Actions
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each visibleOrderedItems as it (it.itemKey)}
+							{@const globalIdx = orderedItems.findIndex((entry) => entry.itemKey === it.itemKey)}
+							<tr class="border-b border-white/5 transition-colors hover:bg-white/[0.04]">
+								<td class="px-2 py-3 text-on-surface-variant tabular-nums">{globalIdx + 1}</td>
+								<td class="px-3 py-3">
+									<p class="font-display text-base text-on-surface break-words">
+										{#if resolveRow(it.itemKey)}
+											{songDisplayName(resolveRow(it.itemKey)!)}
+										{:else}
+											…
+										{/if}
+									</p>
+									{#if it.notes}
+										<p class="mt-2 whitespace-pre-wrap text-sm text-on-surface-variant line-clamp-2">{it.notes}</p>
+									{/if}
+								</td>
+								<td class="px-2 py-3">
+									<div class="flex justify-end gap-1">
+										{#if canEdit}
+											<a
+												href="/lists/{listId}/edit-song/{it.itemKey}"
+												class="rounded-lg p-1.5 text-primary hover:bg-white/10 sm:p-2"
+												aria-label="Edit list item"
+											>
+												<Pencil class="h-4 w-4 sm:h-5 sm:w-5" />
+											</a>
+										{/if}
+									</div>
+								</td>
+							</tr>
+						{:else}
+							<tr>
+								<td colspan="3" class="px-3 py-6 text-on-surface-variant">No songs in this tab yet.</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</section>
+
 			<section class="glass-panel mb-8 rounded-2xl p-6">
 				<h2 class="font-display text-xl text-primary">List settings</h2>
 				<div class="mt-4 flex flex-col gap-4">
@@ -334,17 +355,17 @@
 							placeholder="Comma or space separated Firebase UIDs"
 						></textarea>
 					{/if}
-					<div class="flex flex-wrap gap-3">
+					<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 						<button
 							type="button"
-							class="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary"
+							class="w-full rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary sm:w-auto"
 							onclick={saveSharing}
 						>
 							Save settings
 						</button>
 						<button
 							type="button"
-							class="inline-flex items-center gap-2 rounded-full border border-white/20 px-5 py-2.5 text-sm text-on-surface"
+							class="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/20 px-5 py-2.5 text-sm text-on-surface sm:w-auto"
 							onclick={copyShareLink}
 						>
 							<Copy class="h-4 w-4" aria-hidden="true" /> Copy public link
@@ -372,7 +393,7 @@
 							<option value="film">Film</option>
 						</select>
 					</label>
-					<div class="flex flex-wrap items-end gap-3">
+					<div class="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end">
 						<SearchSongPicker
 							bind:valueId={addSongId}
 							kind={addKind}
@@ -383,7 +404,7 @@
 						/>
 						<button
 							type="button"
-							class="shrink-0 rounded-full bg-secondary-container px-5 py-3 text-sm font-semibold text-on-secondary-container"
+							class="w-full rounded-full bg-secondary-container px-5 py-3 text-sm font-semibold text-on-secondary-container sm:w-auto"
 							onclick={addSongToList}
 						>
 							Add
@@ -393,101 +414,7 @@
 			</section>
 		{/if}
 
-		<section class="glass-panel relative z-10 rounded-2xl p-6">
-			<h2 class="font-display text-xl text-primary">Order songs</h2>
-			{#if canEdit && orderedItems.length > 0}
-				<p class="mt-2 text-sm text-on-surface-variant">
-					Drag the grip to reorder, or use the arrows. Order is saved automatically.
-				</p>
-			{/if}
-			<ul class="mt-6 space-y-4">
-				{#each orderedItems as it, idx (it.itemKey)}
-					<li
-						class="rounded-xl border border-white/10 bg-black/20 p-4 transition-[opacity,box-shadow] {reorderDragOver === idx
-							? 'ring-2 ring-primary/45 ring-offset-2 ring-offset-[rgba(17,18,33,0.85)]'
-							: ''} {reorderDragFrom === idx ? 'opacity-55' : ''}"
-						ondragover={(e) => canEdit && onReorderDragOver(idx, e)}
-						ondragleave={(e) => canEdit && onReorderDragLeave(idx, e)}
-						ondrop={(e) => canEdit && onReorderDrop(idx, e)}
-					>
-						<div class="flex flex-wrap items-start justify-between gap-3">
-							{#if canEdit}
-								<div
-									class="-ml-1 shrink-0 cursor-grab touch-none rounded-lg p-2 text-on-surface-variant hover:bg-white/10 active:cursor-grabbing"
-									role="button"
-									tabindex="0"
-									aria-label="Drag to reorder"
-									draggable="true"
-									ondragstart={(e) => onReorderDragStart(idx, e)}
-									ondragend={onReorderDragEnd}
-								>
-									<GripVertical class="h-5 w-5" aria-hidden="true" />
-								</div>
-							{/if}
-							<div class="min-w-0 flex-1">
-								<p class="font-display text-lg text-on-surface">
-									{#if resolveRow(it.itemKey)}
-										{songDisplayName(resolveRow(it.itemKey)!)}
-									{:else}
-										…
-									{/if}
-								</p>
-								<p class="text-xs text-on-surface-variant">
-									{it.songKind ?? resolveRow(it.itemKey)?.kind ?? '—'} · {it.songId.slice(0, 8)}…
-								</p>
-							</div>
-							{#if canEdit}
-								<div class="flex gap-1">
-									<button
-										type="button"
-										class="rounded-lg p-2 hover:bg-white/10"
-										aria-label="Move up"
-										onclick={() => moveItem(idx, -1)}
-									>
-										<ChevronUp class="h-5 w-5" />
-									</button>
-									<button
-										type="button"
-										class="rounded-lg p-2 hover:bg-white/10"
-										aria-label="Move down"
-										onclick={() => moveItem(idx, 1)}
-									>
-										<ChevronDown class="h-5 w-5" />
-									</button>
-									<button
-										type="button"
-										class="rounded-lg p-2 text-error hover:bg-error/10"
-										aria-label="Remove"
-										onclick={() => removeItem(it.itemKey)}
-									>
-										<Trash2 class="h-5 w-5" />
-									</button>
-								</div>
-							{/if}
-						</div>
-						{#if canEdit}
-							<label class="mt-3 block text-xs uppercase text-outline">
-								Per-song notes
-								<textarea
-									class="glass-input mt-1 min-h-[72px] rounded-xl text-sm"
-									value={it.notes ?? ''}
-									onblur={(e) => saveItemNotes(it.itemKey, (e.target as HTMLTextAreaElement).value)}
-								></textarea>
-							</label>
-						{:else if it.notes}
-							<p class="mt-3 whitespace-pre-wrap text-sm text-on-surface-variant">{it.notes}</p>
-						{/if}
-						{#if resolveRow(it.itemKey)}
-							<a href={songHref(it)} class="mt-2 inline-block text-sm font-semibold text-secondary hover:underline"
-								>Open song</a
-							>
-						{/if}
-					</li>
-				{:else}
-					<li class="text-on-surface-variant">No songs in this list yet.</li>
-				{/each}
-			</ul>
-		</section>
+	
 
 		{#if canEdit}
 			<div class="mt-10 flex justify-end">

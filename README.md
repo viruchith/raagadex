@@ -2,7 +2,36 @@
 
 Web app for Indian classical musicians (**Carnatic** and **film** repertoire): songs, media uploads, lookup tables (ragams, composers, movies, …), curated lists, and Firebase-based sharing. Built with **SvelteKit**, **Tailwind CSS**, and **Firebase** (Auth, Firestore, Storage).
 
-**Current release:** `v0.1.1` (see `package.json`). The running build shows **`v{version}`** in the site footer (injected at build time).
+**Current release:** `v0.1.3` (see `package.json`). The running build shows **`v{version}`** in the site footer (injected at build time).
+
+## Navigation and pages
+
+- **Public landing:** `/` (SEO-friendly marketing page with feature sections and auth-aware CTA)
+- **Login:** `/login`
+- **Authenticated app home:** `/dashboard`
+- **Song library:** `/library` (tabbed **Carnatic** / **Film** views)
+- **Song lists:** `/lists`, list detail `/lists/[listId]`, list-item editor `/lists/[listId]/edit-song/[itemKey]`
+- **TODOs:** `/todos` (separate page from dashboard)
+- **Lookups:** `/lookups` and `/lookups/[kind]`
+
+Authenticated pages use a shared app chrome with:
+- left navigation
+- global breadcrumbs
+- mobile drawer navigation
+
+## Feature highlights
+
+- **Library tabs:** Carnatic and Film shown separately; kind dropdown removed.
+- **Library columns:**
+  - Carnatic: Song title, Raagam, Composer
+  - Film: Song title, Movie, Music director, Actor
+- **Film decade options:** `Vintage`, `Retro`, `Latest`
+- **Inline lookup creation:** Add lookup attributes directly from song forms via popup modal.
+- **Lookups validation:** Name/Title required, Description optional.
+- **Dashboard:** Add Carnatic/Film actions at top, pinned lists prioritized.
+- **TODOs:** Dedicated page with table view sorted by newest first.
+- **Lists:** Tabbed All/Carnatic/Film list songs; maintain category-specific ordering.
+- **List item editing:** Dedicated route for editing a list item’s full attributes.
 
 ## Prerequisites
 
@@ -96,7 +125,7 @@ npm run check:watch
 | Area | Collections / notes |
 |------|---------------------|
 | Songs | **`carnaticSongs`**, **`filmSongs`** — associations use Firestore **`DocumentReference`** fields into lookup collections |
-| Lookups | **`ragams`**, **`thaalams`**, **`composers`**, **`songTypes`**, **`teachers`**, **`movies`**, **`musicDirectors`**, **`actors`**, **`moods`** — each has CRUD under **`/lookups`** |
+| Lookups | **`ragams`**, **`thaalams`**, **`composers`**, **`songTypes`**, **`teachers`**, **`movies`**, **`musicDirectors`**, **`actors`**, **`moods`** — each has CRUD under **`/lookups`** and can be added inline from song forms |
 | Lists | **`songLists`** — items store **`songKind`** (`carnatic` \| `film`) and **`songId`** |
 | Sharing | **`carnaticSongGrants`** / **`filmSongGrants`** — recomputed from list visibility |
 
@@ -123,6 +152,9 @@ npm run check:watch
 ### Lookup search errors / failed queries
 
 - Deploy **`firestore.indexes.json`** (`firebase deploy --only firestore:indexes`).
+- Current search/sort fields expected by lookups:
+  - `ragams.name`, `thaalams.name`, `composers.name`, `teachers.name`, `musicDirectors.name`, `actors.name`
+  - `songTypes.categoryName`, `moods.moodName`, `movies.title`
 
 ### Blank routes or 404 after refresh on deployed hosting
 

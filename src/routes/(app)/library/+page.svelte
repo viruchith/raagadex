@@ -5,6 +5,7 @@
 	import { firebaseUser } from '$lib/stores/auth';
 	import { subscribeMyCarnaticSongs } from '$lib/services/carnaticSongs';
 	import { subscribeMyFilmSongs } from '$lib/services/filmSongs';
+	import { subscribeLookupDocs } from '$lib/services/lookups';
 	import type { CarnaticSong, FilmSong } from '$lib/models/schema';
 	import Search from 'lucide-svelte/icons/search';
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
@@ -15,8 +16,13 @@
 	let carnatic = $state<Record<string, CarnaticSong>>({});
 	let film = $state<Record<string, FilmSong>>({});
 	let q = $state('');
-	let kind = $state<'all' | 'carnatic' | 'film'>('all');
+	let tab = $state<'carnatic' | 'film'>('carnatic');
 	let page = $state(1);
+	let ragamLabels = $state<Record<string, string>>({});
+	let composerLabels = $state<Record<string, string>>({});
+	let movieMetaById = $state<Record<string, { title: string; musicDirectorId: string | null; actorIds: string[] }>>({});
+	let musicDirectorLabels = $state<Record<string, string>>({});
+	let actorLabels = $state<Record<string, string>>({});
 
 	$effect(() => {
 		const cfg = getFirebasePublicConfig();
@@ -30,40 +36,110 @@
 		const u2 = subscribeMyFilmSongs(db, u.uid, (s) => {
 			film = s;
 		});
+		const u3 = subscribeLookupDocs(db, 'ragams', u.uid, (rows) => {
+			ragamLabels = Object.fromEntries(rows.map((row) => [row.id, (row.data as { name?: string }).name ?? '—']));
+		});
+		const u4 = subscribeLookupDocs(db, 'composers', u.uid, (rows) => {
+			composerLabels = Object.fromEntries(rows.map((row) => [row.id, (row.data as { name?: string }).name ?? '—']));
+		});
+		const u5 = subscribeLookupDocs(db, 'movies', u.uid, (rows) => {
+			movieMetaById = Object.fromEntries(
+				rows.map((row) => {
+					const data = row.data as {
+						title?: string;
+						musicDirectorRef?: { id?: string } | null;
+						actorRefs?: Array<{ id?: string }>;
+					};
+					return [
+						row.id,
+						{
+							title: data.title ?? '—',
+							musicDirectorId: data.musicDirectorRef?.id ?? null,
+							actorIds: (data.actorRefs ?? []).map((ref) => ref.id ?? '').filter(Boolean)
+						}
+					];
+				})
+			);
+		});
+		const u6 = subscribeLookupDocs(db, 'musicDirectors', u.uid, (rows) => {
+			musicDirectorLabels = Object.fromEntries(rows.map((row) => [row.id, (row.data as { name?: string }).name ?? '—']));
+		});
+		const u7 = subscribeLookupDocs(db, 'actors', u.uid, (rows) => {
+			actorLabels = Object.fromEntries(rows.map((row) => [row.id, (row.data as { name?: string }).name ?? '—']));
+		});
 		return () => {
 			u1();
 			u2();
+			u3();
+			u4();
+			u5();
+			u6();
+			u7();
 		};
 	});
 
-	type Row = { id: string; kind: 'carnatic' | 'film'; song: CarnaticSong | FilmSong };
+	function refId(ref: unknown): string | null {
+		if (ref && typeof ref === 'object' && 'id' in ref && typeof (ref as { id?: string }).id === 'string') {
+			return (ref as { id: string }).id;
+		}
+		return null;
+	}
 
-	const merged = $derived.by((): Row[] => {
-		const c = Object.entries(carnatic).map(([id, song]) => ({ id, kind: 'carnatic' as const, song }));
-		const f = Object.entries(film).map(([id, song]) => ({ id, kind: 'film' as const, song }));
-		return [...c, ...f];
-	});
+	type CarnaticRow = { id: string; song: CarnaticSong; ragam: string; composer: string };
+	type FilmRow = { id: string; song: FilmSong; movie: string; musicDirector: string; actor: string };
 
-	const filtered = $derived.by(() => {
+	const filteredCarnatic = $derived.by(() => {
 		const ql = q.trim().toLowerCase();
-		const rows = merged.filter((row) => {
-			if (kind !== 'all' && row.kind !== kind) return false;
-			if (!ql) return true;
-			const name = row.song.songName.toLowerCase();
-			const tags = (row.song.tags ?? []).join(' ').toLowerCase();
-			const notes = (row.song.notes ?? '').toLowerCase();
-			return name.includes(ql) || tags.includes(ql) || notes.includes(ql);
+		const rows: CarnaticRow[] = Object.entries(carnatic).map(([id, song]) => {
+			const ragam = ragamLabels[refId(song.ragamRef) ?? ''] ?? '—';
+			const composer = composerLabels[refId(song.composerRef) ?? ''] ?? '—';
+			return { id, song, ragam, composer };
 		});
-		rows.sort((a, b) => (b.song.updatedAt ?? 0) - (a.song.updatedAt ?? 0));
-		return rows;
+		const filtered = rows.filter((row) => {
+			if (!ql) return true;
+			return [row.song.songName, row.ragam, row.composer, row.song.notes ?? '', ...(row.song.tags ?? [])]
+				.join(' ')
+				.toLowerCase()
+				.includes(ql);
+		});
+		filtered.sort((a, b) => (b.song.updatedAt ?? 0) - (a.song.updatedAt ?? 0));
+		return filtered;
 	});
 
-	const total = $derived(filtered.length);
+	const filteredFilm = $derived.by(() => {
+		const ql = q.trim().toLowerCase();
+		const rows: FilmRow[] = Object.entries(film).map(([id, song]) => {
+			const movieId = refId(song.movieRef);
+			const movieMeta = movieId ? movieMetaById[movieId] : undefined;
+			const movie = movieMeta?.title ?? '—';
+			const directMd = musicDirectorLabels[refId(song.musicDirectorRef) ?? ''];
+			const fallbackMd = movieMeta?.musicDirectorId ? musicDirectorLabels[movieMeta.musicDirectorId] : undefined;
+			const musicDirector = directMd ?? fallbackMd ?? '—';
+			const actor = movieMeta?.actorIds.length
+				? movieMeta.actorIds
+						.map((actorId) => actorLabels[actorId] ?? '—')
+						.filter((name) => name !== '—')
+						.join(', ') || '—'
+				: '—';
+			return { id, song, movie, musicDirector, actor };
+		});
+		const filtered = rows.filter((row) => {
+			if (!ql) return true;
+			return [row.song.songName, row.movie, row.musicDirector, row.actor, row.song.notes ?? '', ...(row.song.tags ?? [])]
+				.join(' ')
+				.toLowerCase()
+				.includes(ql);
+		});
+		filtered.sort((a, b) => (b.song.updatedAt ?? 0) - (a.song.updatedAt ?? 0));
+		return filtered;
+	});
+
+	const total = $derived(tab === 'carnatic' ? filteredCarnatic.length : filteredFilm.length);
 	const pageCount = $derived(Math.max(1, Math.ceil(total / PAGE_SIZE)));
 
 	$effect(() => {
 		q;
-		kind;
+		tab;
 		page = 1;
 	});
 
@@ -71,9 +147,14 @@
 		if (page > pageCount) page = pageCount;
 	});
 
-	const pagedRows = $derived.by(() => {
+	const pagedCarnaticRows = $derived.by(() => {
 		const start = (page - 1) * PAGE_SIZE;
-		return filtered.slice(start, start + PAGE_SIZE);
+		return filteredCarnatic.slice(start, start + PAGE_SIZE);
+	});
+
+	const pagedFilmRows = $derived.by(() => {
+		const start = (page - 1) * PAGE_SIZE;
+		return filteredFilm.slice(start, start + PAGE_SIZE);
 	});
 
 	const rangeLabel = $derived.by(() => {
@@ -83,26 +164,8 @@
 		return `${start}–${end} of ${total}`;
 	});
 
-	function rowHref(row: Row) {
-		return row.kind === 'carnatic' ? `/carnatic-songs/${row.id}` : `/film-songs/${row.id}`;
-	}
-
-	function detailCell(row: Row): string {
-		if (row.kind === 'film') {
-			const s = row.song as FilmSong;
-			const parts = [s.decade?.trim()].filter(Boolean);
-			return parts.length ? parts.join(' · ') : '—';
-		}
-		const s = row.song as CarnaticSong;
-		const tags = (s.tags ?? []).map((t) => t.trim()).filter(Boolean);
-		if (tags.length) {
-			const shown = tags.slice(0, 5);
-			const extra = tags.length > 5 ? ` +${tags.length - 5}` : '';
-			return `${shown.join(', ')}${extra}`;
-		}
-		const u = s.uniqueness?.trim();
-		if (u) return u.length > 96 ? `${u.slice(0, 93)}…` : u;
-		return '—';
+	function rowHref(rowId: string) {
+		return tab === 'carnatic' ? `/carnatic-songs/${rowId}` : `/film-songs/${rowId}`;
 	}
 
 	function fmtUpdated(ms: number | undefined) {
@@ -124,39 +187,51 @@
 				class="rounded-full bg-primary px-5 py-3 text-sm font-semibold text-on-primary shadow-lg transition hover:bg-primary/90"
 				onclick={() => goto('/carnatic-songs/new')}
 			>
-				Carnatic
+				Add carnatic song
 			</button>
 			<button
 				type="button"
 				class="rounded-full border border-white/20 px-5 py-3 text-sm font-semibold text-primary transition hover:bg-white/5"
 				onclick={() => goto('/film-songs/new')}
 			>
-				Film
+				Add film song
 			</button>
 		</div>
 	</header>
 
 	<div class="glass-panel mb-8 rounded-2xl p-6">
-		<div class="relative mb-4">
+		<div class="relative mb-5">
 			<Search
 				class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-outline"
 				aria-hidden="true"
 			/>
-			<input class="glass-input pl-12" placeholder="Search by title, tags, notes…" bind:value={q} />
+			<input class="glass-input pl-12" placeholder="Search by title, notes, tags, or lookup fields…" bind:value={q} />
 		</div>
-		<div>
-			<p class="label-caps mb-2 pl-1">Kind</p>
-			<select class="glass-input max-w-xs" bind:value={kind}>
-				<option value="all">All</option>
-				<option value="carnatic">Carnatic</option>
-				<option value="film">Film</option>
-			</select>
+		<div class="inline-flex rounded-full border border-white/15 bg-black/20 p-1">
+			<button
+				type="button"
+				class="rounded-full px-4 py-2 text-sm font-semibold {tab === 'carnatic'
+					? 'bg-primary text-on-primary'
+					: 'text-on-surface-variant hover:bg-white/10'}"
+				onclick={() => (tab = 'carnatic')}
+			>
+				Carnatic
+			</button>
+			<button
+				type="button"
+				class="rounded-full px-4 py-2 text-sm font-semibold {tab === 'film'
+					? 'bg-primary text-on-primary'
+					: 'text-on-surface-variant hover:bg-white/10'}"
+				onclick={() => (tab = 'film')}
+			>
+				Film
+			</button>
 		</div>
 	</div>
 
 	{#if total === 0}
 		<div class="glass-panel rounded-2xl px-6 py-16 text-center text-on-surface-variant">
-			No songs match these filters.
+			No songs match this view.
 		</div>
 	{:else}
 		<div class="glass-panel overflow-hidden rounded-2xl">
@@ -165,14 +240,26 @@
 					<thead>
 						<tr class="border-b border-white/10 bg-black/20">
 							<th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-primary/85">
-								Title
+								Song title
 							</th>
-							<th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-primary/85">
-								Type
-							</th>
-							<th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-primary/85">
-								Details
-							</th>
+							{#if tab === 'carnatic'}
+								<th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-primary/85">
+									Raagam
+								</th>
+								<th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-primary/85">
+									Composer
+								</th>
+							{:else}
+								<th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-primary/85">
+									Movie
+								</th>
+								<th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-primary/85">
+									Music director
+								</th>
+								<th scope="col" class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-primary/85">
+									Actor
+								</th>
+							{/if}
 							<th
 								scope="col"
 								class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-[0.08em] text-primary/85"
@@ -182,31 +269,44 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each pagedRows as row (row.kind + row.id)}
-							<tr class="border-b border-white/5 transition-colors hover:bg-white/[0.04]">
-								<td class="max-w-[280px] px-4 py-3">
-									<a
-										href={rowHref(row)}
-										class="font-display text-base font-medium text-on-surface hover:text-primary hover:underline"
-									>
-										{row.song.songName}
-									</a>
-								</td>
-								<td class="whitespace-nowrap px-4 py-3">
-									<span
-										class="inline-block rounded-full bg-secondary-container/35 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-secondary"
-									>
-										{row.kind}
-									</span>
-								</td>
-								<td class="max-w-md px-4 py-3 text-on-surface-variant">
-									<span class="line-clamp-2 whitespace-normal">{detailCell(row)}</span>
-								</td>
-								<td class="whitespace-nowrap px-4 py-3 text-right text-on-surface-variant tabular-nums">
-									{fmtUpdated(row.song.updatedAt)}
-								</td>
-							</tr>
-						{/each}
+						{#if tab === 'carnatic'}
+							{#each pagedCarnaticRows as row (row.id)}
+								<tr class="border-b border-white/5 transition-colors hover:bg-white/[0.04]">
+									<td class="max-w-[280px] px-4 py-3">
+										<a
+											href={rowHref(row.id)}
+											class="font-display text-base font-medium text-on-surface hover:text-primary hover:underline"
+										>
+											{row.song.songName}
+										</a>
+									</td>
+									<td class="px-4 py-3 text-on-surface-variant">{row.ragam}</td>
+									<td class="px-4 py-3 text-on-surface-variant">{row.composer}</td>
+									<td class="whitespace-nowrap px-4 py-3 text-right text-on-surface-variant tabular-nums">
+										{fmtUpdated(row.song.updatedAt)}
+									</td>
+								</tr>
+							{/each}
+						{:else}
+							{#each pagedFilmRows as row (row.id)}
+								<tr class="border-b border-white/5 transition-colors hover:bg-white/[0.04]">
+									<td class="max-w-[280px] px-4 py-3">
+										<a
+											href={rowHref(row.id)}
+											class="font-display text-base font-medium text-on-surface hover:text-primary hover:underline"
+										>
+											{row.song.songName}
+										</a>
+									</td>
+									<td class="px-4 py-3 text-on-surface-variant">{row.movie}</td>
+									<td class="px-4 py-3 text-on-surface-variant">{row.musicDirector}</td>
+									<td class="px-4 py-3 text-on-surface-variant">{row.actor}</td>
+									<td class="whitespace-nowrap px-4 py-3 text-right text-on-surface-variant tabular-nums">
+										{fmtUpdated(row.song.updatedAt)}
+									</td>
+								</tr>
+							{/each}
+						{/if}
 					</tbody>
 				</table>
 			</div>

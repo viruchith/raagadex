@@ -76,12 +76,12 @@
 				<p class="label-caps mb-1 pl-1">Song name *</p>
 				<input class="glass-input" bind:value={songName} />
 			</div>
-			<SearchRefDropdown collection="ragams" ownerId={$firebaseUser.uid} label="Ragam" bind:valueId={ragamId} />
-			<SearchRefDropdown collection="thaalams" ownerId={$firebaseUser.uid} label="Thaalam" bind:valueId={thaalamId} />
-			<SearchRefDropdown collection="composers" ownerId={$firebaseUser.uid} label="Composer" bind:valueId={composerId} />
-			<SearchRefDropdown collection="songTypes" ownerId={$firebaseUser.uid} label="Song type" bind:valueId={songTypeId} />
-			<SearchRefDropdown collection="teachers" ownerId={$firebaseUser.uid} label="Teacher" bind:valueId={teacherId} />
-			<SearchRefDropdown collection="moods" ownerId={$firebaseUser.uid} label="Mood" bind:valueId={moodId} />
+			<SearchRefDropdown collection="ragams" ownerId={$firebaseUser.uid} label="Ragam" bind:valueId={ragamId} allowInlineCreate />
+			<SearchRefDropdown collection="thaalams" ownerId={$firebaseUser.uid} label="Thaalam" bind:valueId={thaalamId} allowInlineCreate />
+			<SearchRefDropdown collection="composers" ownerId={$firebaseUser.uid} label="Composer" bind:valueId={composerId} allowInlineCreate />
+			<SearchRefDropdown collection="songTypes" ownerId={$firebaseUser.uid} label="Song type" bind:valueId={songTypeId} allowInlineCreate />
+			<SearchRefDropdown collection="teachers" ownerId={$firebaseUser.uid} label="Teacher" bind:valueId={teacherId} allowInlineCreate />
+			<SearchRefDropdown collection="moods" ownerId={$firebaseUser.uid} label="Mood" bind:valueId={moodId} allowInlineCreate />
 			<div>
 				<p class="label-caps mb-1 pl-1">Uniqueness</p>
 				<AutoExpandTextarea bind:value={uniqueness} placeholder="What makes this rendition distinct?" />

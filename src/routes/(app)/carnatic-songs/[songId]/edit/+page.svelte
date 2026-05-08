@@ -147,12 +147,12 @@
 				<p class="label-caps mb-1 pl-1">Song name *</p>
 				<input class="glass-input" bind:value={songName} />
 			</div>
-			<SearchRefDropdown collection="ragams" {ownerId} label="Ragam" bind:valueId={ragamId} />
-			<SearchRefDropdown collection="thaalams" {ownerId} label="Thaalam" bind:valueId={thaalamId} />
-			<SearchRefDropdown collection="composers" {ownerId} label="Composer" bind:valueId={composerId} />
-			<SearchRefDropdown collection="songTypes" {ownerId} label="Song type" bind:valueId={songTypeId} />
-			<SearchRefDropdown collection="teachers" {ownerId} label="Teacher" bind:valueId={teacherId} />
-			<SearchRefDropdown collection="moods" {ownerId} label="Mood" bind:valueId={moodId} />
+			<SearchRefDropdown collection="ragams" {ownerId} label="Ragam" bind:valueId={ragamId} allowInlineCreate />
+			<SearchRefDropdown collection="thaalams" {ownerId} label="Thaalam" bind:valueId={thaalamId} allowInlineCreate />
+			<SearchRefDropdown collection="composers" {ownerId} label="Composer" bind:valueId={composerId} allowInlineCreate />
+			<SearchRefDropdown collection="songTypes" {ownerId} label="Song type" bind:valueId={songTypeId} allowInlineCreate />
+			<SearchRefDropdown collection="teachers" {ownerId} label="Teacher" bind:valueId={teacherId} allowInlineCreate />
+			<SearchRefDropdown collection="moods" {ownerId} label="Mood" bind:valueId={moodId} allowInlineCreate />
 			<div>
 				<p class="label-caps mb-1 pl-1">Uniqueness</p>
 				<AutoExpandTextarea bind:value={uniqueness} />

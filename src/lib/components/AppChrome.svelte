@@ -4,6 +4,7 @@
 	import LayoutDashboard from 'lucide-svelte/icons/layout-dashboard';
 	import Library from 'lucide-svelte/icons/library';
 	import ListMusic from 'lucide-svelte/icons/list-music';
+	import ListTodo from 'lucide-svelte/icons/list-todo';
 	import Shield from 'lucide-svelte/icons/shield';
 	import GraduationCap from 'lucide-svelte/icons/graduation-cap';
 	import Database from 'lucide-svelte/icons/database';
@@ -20,10 +21,45 @@
 		{ href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
 		{ href: '/library', label: 'Song Library', icon: Library },
 		{ href: '/lists', label: 'Song Lists', icon: ListMusic },
+		{ href: '/todos', label: 'TODOs', icon: ListTodo },
 		{ href: '/lookups', label: 'Lookups', icon: Database },
 		{ href: '/permissions', label: 'Sharing', icon: Shield },
 		{ href: '/portal', label: 'Student Portal', icon: GraduationCap }
 	];
+
+	const BREADCRUMB_LABELS: Record<string, string> = {
+		dashboard: 'Dashboard',
+		library: 'Song library',
+		lists: 'Song lists',
+		todos: 'TODOs',
+		lookups: 'Lookups',
+		permissions: 'Sharing',
+		portal: 'Student portal',
+		'carnatic-songs': 'Carnatic songs',
+		'film-songs': 'Film songs',
+		edit: 'Edit',
+		'edit-song': 'Edit list song',
+		new: 'New'
+	};
+
+	const breadcrumbs = $derived.by(() => {
+		const path = $page.url.pathname;
+		const parts = path.split('/').filter(Boolean);
+		const crumbs: Array<{ href: string; label: string }> = [{ href: '/dashboard', label: 'Home' }];
+		let acc = '';
+		for (const part of parts) {
+			acc += `/${part}`;
+			const looksLikeId = /^[A-Za-z0-9_-]{8,}$/.test(part);
+			const label = looksLikeId
+				? 'Details'
+				: (BREADCRUMB_LABELS[part] ?? part.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
+			crumbs.push({ href: acc, label });
+		}
+		if (crumbs.length > 1 && crumbs[1]?.label === 'Dashboard') {
+			return crumbs.slice(1);
+		}
+		return crumbs;
+	});
 
 	function isActive(href: string, path: string) {
 		return path === href || path.startsWith(href + '/');
@@ -170,6 +206,22 @@
 			</button>
 		</header>
 		<main class="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6 lg:px-12">
+			<nav aria-label="Breadcrumb" class="mb-5 overflow-x-auto">
+				<ol class="flex min-w-max items-center gap-2 text-xs text-on-surface-variant sm:text-sm">
+					{#each breadcrumbs as crumb, i (crumb.href + crumb.label)}
+						<li class="flex items-center gap-2">
+							{#if i > 0}
+								<span aria-hidden="true" class="text-outline">/</span>
+							{/if}
+							{#if i === breadcrumbs.length - 1}
+								<span class="font-medium text-on-surface">{crumb.label}</span>
+							{:else}
+								<a href={crumb.href} class="hover:text-primary hover:underline">{crumb.label}</a>
+							{/if}
+						</li>
+					{/each}
+				</ol>
+			</nav>
 			{@render children()}
 		</main>
 	</div>

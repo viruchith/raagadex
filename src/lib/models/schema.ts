@@ -34,13 +34,20 @@ export interface UserProfile {
 	email?: string;
 	photoURL?: string;
 	role: 'musician' | 'student';
+	todoItems?: Record<string, TodoItem>;
 	updatedAt: number;
+}
+
+export interface TodoItem {
+	text: string;
+	createdAt: number;
 }
 
 /** Lookup: Ragams */
 export interface Ragam {
 	ownerId: string;
 	name: string;
+	description?: string;
 	details?: string;
 	createdAt: number;
 	updatedAt: number;
@@ -50,6 +57,7 @@ export interface Ragam {
 export interface Thaalam {
 	ownerId: string;
 	name: string;
+	description?: string;
 	beats?: string;
 	createdAt: number;
 	updatedAt: number;
@@ -59,6 +67,7 @@ export interface Thaalam {
 export interface Composer {
 	ownerId: string;
 	name: string;
+	description?: string;
 	bio?: string;
 	createdAt: number;
 	updatedAt: number;
@@ -67,16 +76,19 @@ export interface Composer {
 /** Lookup: Song types */
 export interface SongType {
 	ownerId: string;
-	categoryName: string;
+	name: string;
+	description?: string;
+	categoryName?: string;
 	createdAt: number;
 	updatedAt: number;
 }
 
-/** Lookup: Teachers — `teacherId` is the secondary identifier from the spec */
+/** Lookup: Teachers */
 export interface Teacher {
 	ownerId: string;
 	name: string;
-	teacherId: string;
+	description?: string;
+	teacherId?: string;
 	createdAt: number;
 	updatedAt: number;
 }
@@ -85,6 +97,7 @@ export interface Teacher {
 export interface MusicDirector {
 	ownerId: string;
 	name: string;
+	description?: string;
 	createdAt: number;
 	updatedAt: number;
 }
@@ -93,6 +106,7 @@ export interface MusicDirector {
 export interface Actor {
 	ownerId: string;
 	name: string;
+	description?: string;
 	createdAt: number;
 	updatedAt: number;
 }
@@ -101,8 +115,9 @@ export interface Actor {
 export interface Movie {
 	ownerId: string;
 	title: string;
-	musicDirectorRef: DocumentReference;
-	actorRefs: DocumentReference[];
+	description?: string;
+	musicDirectorRef?: DocumentReference | null;
+	actorRefs?: DocumentReference[];
 	createdAt: number;
 	updatedAt: number;
 }
@@ -110,7 +125,9 @@ export interface Movie {
 /** Lookup: Moods */
 export interface Mood {
 	ownerId: string;
-	moodName: string;
+	name: string;
+	description?: string;
+	moodName?: string;
 	createdAt: number;
 	updatedAt: number;
 }
