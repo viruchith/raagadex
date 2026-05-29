@@ -18,7 +18,7 @@
 		"@tailwindcss/forms": "^0.5.11",
 		"@tailwindcss/vite": "^4.2.2",
 		"firebase-tools": "^15.16.0",
-		"svelte": "^5.55.2",
+		"svelte": "^5.55.10",
 		"svelte-check": "^4.4.6",
 		"tailwindcss": "^4.2.2",
 		"typescript": "^6.0.2",
